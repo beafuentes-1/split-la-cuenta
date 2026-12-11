@@ -22,7 +22,7 @@ export type Bill = {
   created_at: string
 }
 
-export type RecentBill = Pick<Bill, 'id' | 'restaurant_name' | 'currency' | 'total_cents' | 'created_at' | 'status' | 'host_id' | 'group_id'>
+export type RecentBill = Pick<Bill, 'id' | 'restaurant_name' | 'currency' | 'total_cents' | 'created_at' | 'status' | 'host_id' | 'group_id' | 'receipt_path'>
 
 export type Group = {
   id: string

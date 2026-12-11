@@ -29,6 +29,7 @@ export function Landing({
   theme,
   onToggleTheme,
   user,
+  notice,
   onCreated,
   onOpenBill,
 }: {
@@ -37,6 +38,7 @@ export function Landing({
   theme: Theme
   onToggleTheme: () => void
   user: User | null
+  notice?: string | null
   onCreated: (id: string, activeUser: User) => void
   onOpenBill: (id: string) => void
 }) {
@@ -45,7 +47,7 @@ export function Landing({
   const [restaurant, setRestaurant] = useState('')
   const [name, setName] = useState('')
   const [currency, setCurrency] = useState('USD')
-  const [selectedGroupId, setSelectedGroupId] = useState<string>('new')
+  const [selectedGroupId, setSelectedGroupId] = useState<string>('none')
   const [newGroupName, setNewGroupName] = useState('')
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<Toast>(null)
@@ -61,7 +63,7 @@ export function Landing({
     void Promise.all([
       client
         .from('bills')
-        .select('id, restaurant_name, currency, total_cents, created_at, status, host_id, group_id')
+        .select('id, restaurant_name, currency, total_cents, created_at, status, host_id, group_id, receipt_path')
         .order('created_at', { ascending: false })
         .limit(8),
       client.from('groups').select('id, owner_id, name, created_at').order('created_at', { ascending: false }),
@@ -91,7 +93,11 @@ export function Landing({
   async function deleteRecentBill(bill: RecentBill) {
     if (!window.confirm(t.confirmDeleteBill)) return
     try {
-      const { error } = await requireSupabase().from('bills').delete().eq('id', bill.id)
+      const client = requireSupabase()
+      if (bill.receipt_path) {
+        await client.storage.from('receipts').remove([bill.receipt_path])
+      }
+      const { error } = await client.from('bills').delete().eq('id', bill.id)
       if (error) throw error
       setRecentBills((current) => current.filter((entry) => entry.id !== bill.id))
     } catch (error) {
@@ -379,6 +385,7 @@ export function Landing({
               </div>
             </div>
           )}
+          {notice && <ToastMessage toast={{ tone: 'error', message: notice }} />}
           <form className="create-form" onSubmit={create}>
             <label>
               {t.restaurant}

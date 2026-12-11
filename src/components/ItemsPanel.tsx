@@ -60,8 +60,8 @@ export function ItemsPanel({
     [data.participants],
   )
 
-  const actingParticipantId = activeParticipantId ?? currentParticipant?.id
-  const actingParticipant = actingParticipantId ? participantById.get(actingParticipantId) : currentParticipant
+  const actingParticipant =
+    (activeParticipantId ? participantById.get(activeParticipantId) : undefined) ?? currentParticipant
 
   const suggestions = useMemo(() => {
     if (!memoryOptIn || !adding || !draft.name.trim()) return []
@@ -103,7 +103,7 @@ export function ItemsPanel({
     const cleanName = draft.name.trim()
     const qty = Number(draft.quantity)
     const cents = toCents(draft.price)
-    if (!cleanName || !Number.isFinite(qty) || qty <= 0) return
+    if (!cleanName || !Number.isFinite(qty) || qty <= 0 || qty > 9999) return
 
     try {
       const previousItemsTotal = data.items.reduce((sum, entry) => sum + entry.line_total_cents, 0)
@@ -143,7 +143,7 @@ export function ItemsPanel({
     const cleanName = editDraft.name.trim()
     const qty = Number(editDraft.quantity)
     const cents = toCents(editDraft.price)
-    if (!cleanName || !Number.isFinite(qty) || qty <= 0) return
+    if (!cleanName || !Number.isFinite(qty) || qty <= 0 || qty > 9999) return
 
     try {
       const previousItemsTotal = data.items.reduce((sum, entry) => sum + entry.line_total_cents, 0)
@@ -230,7 +230,7 @@ export function ItemsPanel({
 
       <div className="item-list">
         {data.items.map((item) => {
-          const itemQty = Number(item.quantity)
+          const itemQty = Math.max(0.001, Number(item.quantity) || 1)
           const claims = data.claims.filter((entry) => entry.item_id === item.id)
           const activeClaim = actingParticipant
             ? claims.find((entry) => entry.participant_id === actingParticipant.id)

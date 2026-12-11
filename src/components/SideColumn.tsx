@@ -213,7 +213,11 @@ export function AdjustmentsCard({
   async function deleteBill() {
     if (!window.confirm(t.confirmDeleteBill)) return
     try {
-      const { error } = await requireSupabase().from('bills').delete().eq('id', bill.id)
+      const client = requireSupabase()
+      if (bill.receipt_path) {
+        await client.storage.from('receipts').remove([bill.receipt_path])
+      }
+      const { error } = await client.from('bills').delete().eq('id', bill.id)
       if (error) throw error
       onDeleted()
     } catch (error) {

@@ -130,6 +130,13 @@ export default function App() {
     )
   }
 
+  const missingInviteNotice =
+    billId && authReady && !user
+      ? locale === 'es'
+        ? 'Para unirte a una cuenta compartida necesitas el enlace privado de invitación que genera la persona anfitriona.'
+        : 'To join a shared bill, ask the host for their private invitation link.'
+      : null
+
   return (
     <Landing
       locale={locale}
@@ -137,6 +144,7 @@ export default function App() {
       theme={theme}
       onToggleTheme={toggleTheme}
       user={user}
+      notice={missingInviteNotice}
       onCreated={openBill}
       onOpenBill={openBill}
     />

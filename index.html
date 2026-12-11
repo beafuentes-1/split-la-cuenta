@@ -11,17 +11,7 @@
     <meta name="apple-mobile-web-app-title" content="La Cuenta" />
     <meta name="description" content="Cuentas claras, amistades largas. Sube el recibo, comparte un enlace y divide la cuenta en tiempo real." />
     <title>Split la Cuenta — Cuentas claras, amistades largas</title>
-    <script>
-      ;(() => {
-        try {
-          const saved = localStorage.getItem('split-la-cuenta-theme')
-          const dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
-          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-          const meta = document.querySelector('meta[name="theme-color"]')
-          if (meta) meta.setAttribute('content', dark ? '#0f1311' : '#f5f0e5')
-        } catch {}
-      })()
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -57,6 +57,7 @@ export function Workspace({
   const [loadFailed, setLoadFailed] = useState(false)
   const [toast, setToast] = useState<Toast>(null)
   const [inviteUrl, setInviteUrl] = useState('')
+  const [issuingInvite, setIssuingInvite] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [showWhatsApp, setShowWhatsApp] = useState(false)
   const [scanning, setScanning] = useState(false)
@@ -68,6 +69,7 @@ export function Workspace({
   const [memoryItems, setMemoryItems] = useState<ReceiptMemoryEntry[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
   const reloadTimerRef = useRef<number | null>(null)
+  const itemIdsRef = useRef<Set<string>>(new Set())
 
   const load = useCallback(async () => {
     try {
@@ -91,6 +93,7 @@ export function Workspace({
       }
 
       const ids = (itemsResult.data ?? []).map((item) => item.id as string)
+      itemIdsRef.current = new Set(ids)
       const claimsResult = ids.length
         ? await client.from('item_claims').select('*').in('item_id', ids)
         : { data: [], error: null }
@@ -183,7 +186,13 @@ export function Workspace({
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'item_claims' },
-        scheduleReload,
+        (payload) => {
+          const newItemId = (payload.new as { item_id?: string } | null)?.item_id
+          const oldItemId = (payload.old as { item_id?: string } | null)?.item_id
+          if ((newItemId && itemIdsRef.current.has(newItemId)) || (oldItemId && itemIdsRef.current.has(oldItemId))) {
+            scheduleReload()
+          }
+        },
       )
       .on(
         'postgres_changes',
@@ -224,10 +233,14 @@ export function Workspace({
 
     try {
       const client = requireSupabase()
-      if (roundedQty <= EPS && existing) {
-        const { error } = await client.from('item_claims').delete().eq('id', existing.id)
+      if (roundedQty <= EPS) {
+        const { error } = await client
+          .from('item_claims')
+          .delete()
+          .eq('item_id', item.id)
+          .eq('participant_id', participantId)
         if (error) throw error
-      } else if (roundedQty > EPS) {
+      } else {
         const { error } = await client
           .from('item_claims')
           .upsert(
@@ -341,6 +354,8 @@ export function Workspace({
   }
 
   async function issueInvite() {
+    if (issuingInvite) return
+    setIssuingInvite(true)
     try {
       const { data: invite, error } = await requireSupabase().rpc('issue_bill_invitation', {
         p_bill_id: billId,
@@ -354,6 +369,8 @@ export function Workspace({
       setSharing(true)
     } catch (error) {
       setToast({ tone: 'error', message: readableError(error, locale) })
+    } finally {
+      setIssuingInvite(false)
     }
   }
 
@@ -649,6 +666,7 @@ export function Workspace({
         <ShareModal
           locale={locale}
           url={inviteUrl}
+          loading={issuingInvite}
           onCreate={issueInvite}
           onRevoke={revokeInvite}
           onClose={() => setSharing(false)}
