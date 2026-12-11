@@ -7,10 +7,15 @@ const corsHeaders = {
 }
 
 function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  })
 }
 
-function error(message: string, status = 400) { return json({ error: message }, status) }
+function error(message: string, status = 400) {
+  return json({ error: message }, status)
+}
 
 function responseText(response: { output_text?: string; output?: Array<{ content?: Array<{ text?: string }> }> }) {
   if (response.output_text) return response.output_text
@@ -23,26 +28,54 @@ Deno.serve(async (request) => {
   try {
     const authorization = request.headers.get('Authorization')
     if (!authorization) return error('Missing authorization', 401)
+    const token = authorization.replace(/^Bearer\s+/i, '').trim()
+    if (!token) return error('Missing bearer token', 401)
+
     const { billId, question, locale = 'es' } = await request.json()
-    if (typeof billId !== 'string' || typeof question !== 'string' || !question.trim()) return error('billId and question are required')
+    if (typeof billId !== 'string' || typeof question !== 'string' || !question.trim()) {
+      return error('billId and question are required')
+    }
     if (question.length > 500) return error('Question is too long')
+
     const url = Deno.env.get('SUPABASE_URL')!
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY')!
     const openaiKey = Deno.env.get('OPENAI_API_KEY')
     if (!openaiKey) return error('Dining assistant is not configured', 503)
+
     const userClient = createClient(url, anonKey, { global: { headers: { Authorization: authorization } } })
-    const { data: userData, error: userError } = await userClient.auth.getUser()
+    const { data: userData, error: userError } = await userClient.auth.getUser(token)
     if (userError || !userData.user) return error('Unauthorized', 401)
-    const { data: summary, error: summaryError } = await userClient.rpc('get_bill_summary', { p_bill_id: billId })
+
+    const [{ data: summary, error: summaryError }, { data: caller }] = await Promise.all([
+      userClient.rpc('get_bill_summary', { p_bill_id: billId }),
+      userClient
+        .from('bill_participants')
+        .select('id, display_name, role')
+        .eq('bill_id', billId)
+        .eq('user_id', userData.user.id)
+        .maybeSingle(),
+    ])
     if (summaryError || !summary) return error('You do not have access to this bill', 403)
 
     const language = locale === 'en' ? 'English' : 'natural Spanish'
-    const prompt = `You are Split la Cuenta's read-only dining assistant. Reply in ${language}. Use ONLY the verified bill context below for amounts, participant totals, allocation state, and fairness. Never invent an amount. Never propose database changes, payment processing, or actions. If the answer is not in context, say what is missing. Be warm, concise, and explain that values are calculated by the bill, not by you.\n\nVERIFIED CONTEXT:\n${JSON.stringify(summary)}\n\nQUESTION:\n${question.trim()}`
+    const callerLine = caller
+      ? `\nASKING PARTICIPANT:\n${JSON.stringify({ participant_id: caller.id, display_name: caller.display_name, role: caller.role })}\n`
+      : ''
+    const prompt = `You are Split la Cuenta's read-only dining assistant. Reply in ${language}. All monetary values in VERIFIED CONTEXT are integer cents (divide by 100 to format in the bill currency). Use ONLY the verified bill context below for amounts, participant totals, allocation state, and fairness. Never invent an amount. Never propose database changes, payment processing, or actions. If the answer is not in context, say what is missing. Be warm, concise, and explain that values are calculated by the bill, not by you.${callerLine}\nVERIFIED CONTEXT:\n${JSON.stringify(summary)}\n\nQUESTION:\n${question.trim()}`
+
     const aiResponse = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST', headers: { Authorization: `Bearer ${openaiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: Deno.env.get('OPENAI_ASSISTANT_MODEL') ?? 'gpt-4.1-mini', input: prompt, max_output_tokens: 300 }),
+      method: 'POST',
+      headers: { Authorization: `Bearer ${openaiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: Deno.env.get('OPENAI_ASSISTANT_MODEL') ?? 'gpt-4.1-mini',
+        input: prompt,
+        max_output_tokens: 300,
+      }),
     })
-    if (!aiResponse.ok) return error('Dining assistant could not answer right now', 502)
+    if (!aiResponse.ok) {
+      console.error('dining-assistant OpenAI error', aiResponse.status, await aiResponse.text())
+      return error('Dining assistant could not answer right now', 502)
+    }
     const answer = responseText(await aiResponse.json()).trim()
     return json({ answer: answer || (locale === 'en' ? 'I could not prepare an answer.' : 'No pude preparar una respuesta.') })
   } catch (cause) {

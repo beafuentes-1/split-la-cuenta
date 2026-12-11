@@ -7,16 +7,32 @@ const corsHeaders = {
 }
 
 function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  })
 }
 
-function error(message: string, status = 400) { return json({ error: message }, status) }
+function error(message: string, status = 400) {
+  return json({ error: message }, status)
+}
 
 function toBase64(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer)
   let binary = ''
-  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  }
   return btoa(binary)
+}
+
+function inferImageMime(storagePath: string, blobType: string) {
+  if (blobType && blobType.startsWith('image/')) return blobType
+  const lower = storagePath.toLowerCase()
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg'
+  if (lower.endsWith('.png')) return 'image/png'
+  if (lower.endsWith('.webp')) return 'image/webp'
+  return ''
 }
 
 function responseText(response: { output_text?: string; output?: Array<{ content?: Array<{ text?: string }> }> }) {
@@ -39,16 +55,44 @@ type ReceiptExtraction = {
 }
 
 const schema = {
-  type: 'object', additionalProperties: false,
-  required: ['restaurant_name', 'currency', 'subtotal_cents', 'tax_cents', 'service_charge_cents', 'discount_cents', 'tip_cents', 'total_cents', 'items', 'confidence_note'],
+  type: 'object',
+  additionalProperties: false,
+  required: [
+    'restaurant_name',
+    'currency',
+    'subtotal_cents',
+    'tax_cents',
+    'service_charge_cents',
+    'discount_cents',
+    'tip_cents',
+    'total_cents',
+    'items',
+    'confidence_note',
+  ],
   properties: {
     restaurant_name: { type: ['string', 'null'] },
     currency: { type: 'string', enum: ['USD', 'EUR', 'MXN'] },
-    subtotal_cents: { type: 'integer', minimum: 0 }, tax_cents: { type: 'integer', minimum: 0 },
-    service_charge_cents: { type: 'integer', minimum: 0 }, discount_cents: { type: 'integer', minimum: 0 },
-    tip_cents: { type: 'integer', minimum: 0 }, total_cents: { type: 'integer', minimum: 0 },
+    subtotal_cents: { type: 'integer', minimum: 0 },
+    tax_cents: { type: 'integer', minimum: 0 },
+    service_charge_cents: { type: 'integer', minimum: 0 },
+    discount_cents: { type: 'integer', minimum: 0 },
+    tip_cents: { type: 'integer', minimum: 0 },
+    total_cents: { type: 'integer', minimum: 0 },
     confidence_note: { type: 'string', maxLength: 240 },
-    items: { type: 'array', maxItems: 80, items: { type: 'object', additionalProperties: false, required: ['name', 'quantity', 'line_total_cents'], properties: { name: { type: 'string', minLength: 1, maxLength: 160 }, quantity: { type: 'number', exclusiveMinimum: 0 }, line_total_cents: { type: 'integer', minimum: 0 } } } },
+    items: {
+      type: 'array',
+      maxItems: 80,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'quantity', 'line_total_cents'],
+        properties: {
+          name: { type: 'string', minLength: 1, maxLength: 160 },
+          quantity: { type: 'number', exclusiveMinimum: 0 },
+          line_total_cents: { type: 'integer', minimum: 0 },
+        },
+      },
+    },
   },
 }
 
@@ -58,16 +102,22 @@ Deno.serve(async (request) => {
   try {
     const authorization = request.headers.get('Authorization')
     if (!authorization) return error('Missing authorization', 401)
+    const token = authorization.replace(/^Bearer\s+/i, '').trim()
+    if (!token) return error('Missing bearer token', 401)
+
     const { billId, storagePath } = await request.json()
-    if (typeof billId !== 'string' || typeof storagePath !== 'string') return error('billId and storagePath are required')
+    if (typeof billId !== 'string' || typeof storagePath !== 'string') {
+      return error('billId and storagePath are required')
+    }
 
     const url = Deno.env.get('SUPABASE_URL')!
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY')!
     const serviceRole = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const openaiKey = Deno.env.get('OPENAI_API_KEY')
     if (!openaiKey) return error('AI receipt service is not configured', 503)
+
     const userClient = createClient(url, anonKey, { global: { headers: { Authorization: authorization } } })
-    const { data: userData, error: userError } = await userClient.auth.getUser()
+    const { data: userData, error: userError } = await userClient.auth.getUser(token)
     if (userError || !userData.user) return error('Unauthorized', 401)
     const user = userData.user
     if (!storagePath.startsWith(`${user.id}/${billId}/`)) return error('Invalid receipt path', 403)
@@ -75,29 +125,61 @@ Deno.serve(async (request) => {
     const admin = createClient(url, serviceRole)
     const { data: bill, error: billError } = await admin.from('bills').select('id, host_id, currency').eq('id', billId).single()
     if (billError || !bill || bill.host_id !== user.id) return error('Only the bill host can scan a receipt', 403)
+
     const { data: file, error: fileError } = await admin.storage.from('receipts').download(storagePath)
     if (fileError || !file) return error('Receipt file was not found', 404)
-    if (!file.type.startsWith('image/')) return error('Use a JPG, PNG, or WEBP receipt image', 415)
+
+    const mimeType = inferImageMime(storagePath, file.type)
+    if (!mimeType) return error('Use a JPG, PNG, or WEBP receipt image', 415)
     if (file.size > 8 * 1024 * 1024) return error('Receipt image must be smaller than 8 MB', 413)
 
-    const imageUrl = `data:${file.type};base64,${toBase64(await file.arrayBuffer())}`
+    const imageUrl = `data:${mimeType};base64,${toBase64(await file.arrayBuffer())}`
+    const model = Deno.env.get('OPENAI_RECEIPT_MODEL') ?? 'gpt-4.1-mini'
     const aiResponse = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: { Authorization: `Bearer ${openaiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: Deno.env.get('OPENAI_RECEIPT_MODEL') ?? 'gpt-4.1-mini',
-        input: [{ role: 'user', content: [
-          { type: 'input_text', text: `Read this restaurant receipt. Extract printed values only. Return all amounts as integer cents. Default currency is ${bill.currency}; choose USD, EUR, or MXN only when the receipt makes it clear. A discount is positive cents. Do not calculate missing totals or guess unreadable text. Use a short Spanish confidence_note that says what the host should verify.` },
-          { type: 'input_image', image_url: imageUrl, detail: 'high' },
-        ] }],
+        model,
+        input: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'input_text',
+                text: `Read this restaurant receipt. Extract printed values only. Return all amounts as integer cents. Default currency is ${bill.currency}; choose USD, EUR, or MXN only when the receipt makes it clear. A discount is positive cents. Do not calculate missing totals or guess unreadable text. Use a short Spanish confidence_note that says what the host should verify.`,
+              },
+              { type: 'input_image', image_url: imageUrl, detail: 'high' },
+            ],
+          },
+        ],
         text: { format: { type: 'json_schema', name: 'receipt_extraction', strict: true, schema } },
       }),
     })
-    if (!aiResponse.ok) return error('Receipt AI could not read this image', 502)
+    if (!aiResponse.ok) {
+      console.error('parse-receipt OpenAI error', aiResponse.status, await aiResponse.text())
+      return error('Receipt AI could not read this image', 502)
+    }
+
     const parsed = JSON.parse(responseText(await aiResponse.json())) as ReceiptExtraction
-    const clean: ReceiptExtraction = { ...parsed, currency: parsed.currency || bill.currency, items: parsed.items.filter((item) => item.name.trim() && Number.isFinite(item.quantity) && Number.isInteger(item.line_total_cents)) }
-    const { error: saveError } = await admin.from('receipt_extractions').insert({ bill_id: billId, created_by: user.id, source_path: storagePath, result: clean, model: Deno.env.get('OPENAI_RECEIPT_MODEL') ?? 'gpt-4.1-mini' })
-    if (saveError) return error('Receipt was read but could not be saved', 500)
+    const clean: ReceiptExtraction = {
+      ...parsed,
+      currency: parsed.currency || bill.currency,
+      items: parsed.items.filter(
+        (item) => item.name.trim() && Number.isFinite(item.quantity) && item.quantity > 0 && Number.isInteger(item.line_total_cents),
+      ),
+    }
+
+    const { error: saveError } = await admin.from('receipt_extractions').insert({
+      bill_id: billId,
+      created_by: user.id,
+      source_path: storagePath,
+      result: clean,
+      model,
+    })
+    if (saveError) {
+      console.error('parse-receipt save error', saveError)
+      return error('Receipt was read but could not be saved', 500)
+    }
     return json({ extraction: clean })
   } catch (cause) {
     console.error('parse-receipt failed', cause)
