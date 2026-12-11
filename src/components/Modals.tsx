@@ -13,6 +13,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import { CURRENCIES } from '../lib/currencies'
 import { text } from '../lib/i18n'
 import { fromCents, toCents } from '../lib/money'
 import type { BillData, Locale, ReceiptExtraction } from '../lib/types'
@@ -244,9 +245,11 @@ export function ReceiptReviewModal({
                 value={draft.currency ?? 'USD'}
                 onChange={(e) => setDraft({ ...draft, currency: e.target.value })}
               >
-                <option>USD</option>
-                <option>EUR</option>
-                <option>MXN</option>
+                {CURRENCIES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.code} ({item.symbol})
+                  </option>
+                ))}
               </select>
             </label>
             <label>

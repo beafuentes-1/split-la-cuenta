@@ -14,6 +14,7 @@ import {
   Users,
   WalletCards,
 } from 'lucide-react'
+import { CURRENCIES } from '../lib/currencies'
 import { readableError } from '../lib/dishes'
 import { text } from '../lib/i18n'
 import { formatMoney } from '../lib/money'
@@ -79,6 +80,12 @@ export function Landing({
   const visibleGroups = user ? groups : []
   const visibleAnalytics = user ? analytics : []
   const groupNames = new Map(visibleGroups.map((g) => [g.id, g.name]))
+  const groupCurrency = new Map<string, string>()
+  for (const bill of visibleBills) {
+    if (bill.group_id && !groupCurrency.has(bill.group_id)) {
+      groupCurrency.set(bill.group_id, bill.currency)
+    }
+  }
 
   async function deleteRecentBill(bill: RecentBill) {
     if (!window.confirm(t.confirmDeleteBill)) return
@@ -285,10 +292,12 @@ export function Landing({
                             </span>
                           </div>
                           <div className="analytics-metrics tabular">
-                            <strong>{formatMoney(row.total_spend_cents, 'USD', moneyLocale)}</strong>
+                            <strong>
+                              {formatMoney(row.total_spend_cents, groupCurrency.get(row.group_id) ?? 'USD', moneyLocale)}
+                            </strong>
                             <span>
                               {locale === 'es' ? 'Prom.' : 'Avg.'}{' '}
-                              {formatMoney(row.average_bill_cents, 'USD', moneyLocale)}
+                              {formatMoney(row.average_bill_cents, groupCurrency.get(row.group_id) ?? 'USD', moneyLocale)}
                               {row.average_tip_percent != null ? ` · ${row.average_tip_percent}% tip` : ''}
                             </span>
                           </div>
@@ -387,9 +396,11 @@ export function Landing({
               <label>
                 {t.currency}
                 <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                  <option value="USD">USD — $</option>
-                  <option value="EUR">EUR — €</option>
-                  <option value="MXN">MXN — $</option>
+                  {CURRENCIES.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.code} ({item.symbol}) — {locale === 'es' ? item.nameEs : item.nameEn}
+                    </option>
+                  ))}
                 </select>
               </label>
               {visibleGroups.length > 0 ? (

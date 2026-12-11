@@ -74,7 +74,10 @@ const schema = {
   ],
   properties: {
     restaurant_name: { type: ['string', 'null'] },
-    currency: { type: 'string', enum: ['USD', 'EUR', 'MXN'] },
+    currency: {
+      type: 'string',
+      enum: ['USD', 'GTQ', 'CRC', 'HNL', 'NIO', 'COP', 'MXN', 'DOP', 'PEN', 'CLP', 'ARS', 'EUR'],
+    },
     subtotal_cents: { type: 'integer', minimum: 0 },
     tax_cents: { type: 'integer', minimum: 0 },
     service_charge_cents: { type: 'integer', minimum: 0 },
@@ -161,7 +164,7 @@ Deno.serve(async (request) => {
             content: [
               {
                 type: 'input_text',
-                text: `Read this restaurant receipt. Extract printed values only. Return all amounts as integer cents. Default currency is ${bill.currency}; choose USD, EUR, or MXN only when the receipt makes it clear. A discount is positive cents. Do not calculate missing totals or guess unreadable text. Use a short Spanish confidence_note that says what the host should verify.`,
+                text: `Read this restaurant receipt. Extract printed values only. Return all amounts as integer cents (multiply main currency unit by 100). Default currency is ${bill.currency}; choose USD, GTQ, CRC, HNL, NIO, COP, MXN, DOP, PEN, CLP, ARS, or EUR only when the receipt makes it clear. A discount is positive cents. Do not calculate missing totals or guess unreadable text. Use a short Spanish confidence_note that says what the host should verify.`,
               },
               { type: 'input_image', image_url: imageUrl, detail: 'high' },
             ],
