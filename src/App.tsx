@@ -12,13 +12,16 @@ import {
   Link2,
   LoaderCircle,
   Minus,
+  Moon,
   Plus,
   ReceiptText,
   ScanLine,
   ShieldCheck,
   Sparkles,
+  Sun,
   Trash2,
   Users,
+  UtensilsCrossed,
   WalletCards,
   X,
 } from 'lucide-react'
@@ -40,8 +43,50 @@ import type {
 
 type Toast = { tone: 'error' | 'success'; message: string } | null
 type RecentBill = Pick<Bill, 'id' | 'restaurant_name' | 'currency' | 'total_cents' | 'created_at'>
+type Theme = 'light' | 'dark'
 
 const EPS = 1e-6
+const THEME_KEY = 'split-la-cuenta-theme'
+
+function getInitialTheme(): Theme {
+  if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') {
+    return 'dark'
+  }
+  try {
+    const saved = localStorage.getItem(THEME_KEY)
+    if (saved === 'dark' || saved === 'light') return saved
+  } catch {
+    // Ignore storage errors in private contexts
+  }
+  if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    return 'dark'
+  }
+  return 'light'
+}
+
+function dishEmoji(name: string): string | null {
+  const n = name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+  if (/(taco|quesadilla|burrito|enchilada|flauta|al pastor|carnitas)/.test(n)) return '🌮'
+  if (/(pizza|margherita|pepperoni|focaccia)/.test(n)) return '🍕'
+  if (/(burger|hamburguesa|cheeseburger|slider)/.test(n)) return '🍔'
+  if (/(sushi|roll|sashimi|nigiri|maki|gyoza)/.test(n)) return '🍣'
+  if (/(pasta|spaghetti|fettuccine|ravioli|lasagna|lasaña|gnocchi|penne|carbonara)/.test(n)) return '🍝'
+  if (/(ensalada|salad|caesar|cesar|poke|bowl)/.test(n)) return '🥗'
+  if (/(guacamole|aguacate|avocado|nachos|totopos|ceviche|entrada|hummus|bruschetta)/.test(n)) return '🥑'
+  if (/(papas|fries|patatas|yuca|camote)/.test(n)) return '🍟'
+  if (/(sopa|ramen|pho|caldo|pozole|consome|crema)/.test(n)) return '🍜'
+  if (/(vino|wine|malbec|cabernet|merlot|prosecco|champagne|sangria|tinto|rosado)/.test(n)) return '🍷'
+  if (/(cerveza|beer|chela|ipa|lager|michelada|stout|pinta)/.test(n)) return '🍺'
+  if (/(margarita|mojito|mezcal|tequila|spritz|negroni|coctel|cocktail|gin|paloma|ron|martini)/.test(n)) return '🍹'
+  if (/(cafe|coffee|espresso|latte|cappuccino|capuchino|americano|cortado|matcha|te\b|tea\b)/.test(n)) return '☕'
+  if (/(agua|jamaica|horchata|limonada|jugo|juice|refresco|soda|coca|cola|sparkling)/.test(n)) return '🥤'
+  if (/(postre|flan|pastel|cake|helado|ice cream|churro|tiramisu|brownie|cheesecake|tres leches|gelato)/.test(n)) return '🍰'
+  if (/(carne|steak|ribeye|arrachera|asada|filete|pollo|chicken|salmon|pescado|camaron|shrimp|pulpo|costilla)/.test(n)) return '🍽️'
+  return null
+}
 
 function readParam(name: string) {
   return new URLSearchParams(window.location.search).get(name)
@@ -60,10 +105,26 @@ function setUrlBill(billId: string | null) {
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>('es')
+  const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [user, setUser] = useState<User | null>(null)
   const [authReady, setAuthReady] = useState(!supabase)
   const [billId, setBillId] = useState<string | null>(() => readParam('bill'))
   const [joinToken, setJoinToken] = useState<string | null>(() => readParam('join'))
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f1311' : '#f5f0e5')
+    try {
+      localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme])
+
+  const toggleTheme = useCallback(() => {
+    setTheme((current) => (current === 'dark' ? 'light' : 'dark'))
+  }, [])
 
   useEffect(() => {
     const client = supabase
@@ -98,6 +159,8 @@ export default function App() {
         token={joinToken}
         locale={locale}
         setLocale={setLocale}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onJoined={openBill}
         onBack={goHome}
       />
@@ -121,6 +184,8 @@ export default function App() {
         user={user}
         locale={locale}
         setLocale={setLocale}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onBack={goHome}
       />
     )
@@ -130,6 +195,8 @@ export default function App() {
     <Landing
       locale={locale}
       setLocale={setLocale}
+      theme={theme}
+      onToggleTheme={toggleTheme}
       user={user}
       onCreated={openBill}
       onOpenBill={openBill}
@@ -147,6 +214,22 @@ function Brand({ compact = false }: { compact?: boolean }) {
         Split <em>la Cuenta</em>
       </span>
     </div>
+  )
+}
+
+function ThemeToggle({ theme, locale, onToggle }: { theme: Theme; locale: Locale; onToggle: () => void }) {
+  const label =
+    theme === 'dark'
+      ? locale === 'es'
+        ? 'Cambiar a modo claro'
+        : 'Switch to light mode'
+      : locale === 'es'
+        ? 'Cambiar a modo oscuro'
+        : 'Switch to dark mode'
+  return (
+    <button type="button" className="theme-toggle" onClick={onToggle} aria-label={label} title={label}>
+      {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+    </button>
   )
 }
 
@@ -180,12 +263,16 @@ function ToastMessage({ toast, onDismiss }: { toast: Exclude<Toast, null>; onDis
 function Landing({
   locale,
   setLocale,
+  theme,
+  onToggleTheme,
   user,
   onCreated,
   onOpenBill,
 }: {
   locale: Locale
   setLocale: (value: Locale) => void
+  theme: Theme
+  onToggleTheme: () => void
   user: User | null
   onCreated: (id: string, activeUser: User) => void
   onOpenBill: (id: string) => void
@@ -283,12 +370,16 @@ function Landing({
     <main className="landing-shell">
       <header className="landing-nav">
         <Brand />
-        <LanguageToggle locale={locale} setLocale={setLocale} />
+        <div className="nav-controls">
+          <ThemeToggle theme={theme} locale={locale} onToggle={onToggleTheme} />
+          <LanguageToggle locale={locale} setLocale={setLocale} />
+        </div>
       </header>
       <section className="hero-grid">
         <div className="hero-copy">
           <div className="eyebrow">
-            <Sparkles size={15} /> {locale === 'es' ? 'Dividir nunca fue tan simple' : 'Splitting, made simple'}
+            <Sparkles size={15} />{' '}
+            {locale === 'es' ? 'La sobremesa, sin calculadora' : 'Long dinners, zero awkward math'}
           </div>
           <h1>
             {locale === 'es' ? (
@@ -317,7 +408,56 @@ function Landing({
             <span>
               <Users size={17} /> {locale === 'es' ? 'Sin registro' : 'No sign-up'}
             </span>
+            <span>
+              <Sparkles size={17} /> {locale === 'es' ? 'En vivo para toda la mesa' : 'Live for the whole table'}
+            </span>
           </div>
+
+          <div className="hero-ticket" aria-hidden="true">
+            <div className="hero-ticket-head">
+              <span>{locale === 'es' ? 'MESA 04 · LA SOBREMESA' : 'TABLE 04 · LA SOBREMESA'}</span>
+              <span className="hero-ticket-stamp">
+                <Check size={11} /> {locale === 'es' ? 'Cuadrada' : 'Balanced'}
+              </span>
+            </div>
+            <div className="hero-ticket-lines">
+              <div className="hero-ticket-line">
+                <div className="hero-ticket-item">
+                  <span className="hero-ticket-emoji">🌮</span>
+                  <div>
+                    <strong>Tacos al Pastor ×2</strong>
+                    <span>Bea · Carlos</span>
+                  </div>
+                </div>
+                <span className="hero-ticket-price">$18.00</span>
+              </div>
+              <div className="hero-ticket-line">
+                <div className="hero-ticket-item">
+                  <span className="hero-ticket-emoji">🥑</span>
+                  <div>
+                    <strong>{locale === 'es' ? 'Guacamole al centro' : 'Table Guacamole'}</strong>
+                    <span>{locale === 'es' ? 'Compartido · ½ + ½' : 'Shared · ½ + ½'}</span>
+                  </div>
+                </div>
+                <span className="hero-ticket-price">$12.00</span>
+              </div>
+              <div className="hero-ticket-line">
+                <div className="hero-ticket-item">
+                  <span className="hero-ticket-emoji">🍹</span>
+                  <div>
+                    <strong>Agua de Jamaica</strong>
+                    <span>Sofía</span>
+                  </div>
+                </div>
+                <span className="hero-ticket-price">$5.00</span>
+              </div>
+            </div>
+            <div className="hero-ticket-foot">
+              <span>{locale === 'es' ? '0¢ de diferencia' : '0¢ difference'}</span>
+              <span>{locale === 'es' ? 'Propina + impuestos listos' : 'Tax + tip settled'}</span>
+            </div>
+          </div>
+
           {visibleBills.length > 0 && (
             <div className="recent-bills">
               <span className="section-kicker">
@@ -448,6 +588,14 @@ function Landing({
           }
         />
       </section>
+      <footer className="landing-footer">
+        <span>
+          {locale === 'es'
+            ? 'Split la Cuenta · Hecho para sobremesas sin dramas.'
+            : 'Split la Cuenta · Made for relaxed dinners, minus the math.'}
+        </span>
+        <span>{locale === 'es' ? 'Cuentas claras, amistades largas.' : 'Clear bills, lasting friendships.'}</span>
+      </footer>
     </main>
   )
 }
@@ -467,12 +615,16 @@ function Join({
   token,
   locale,
   setLocale,
+  theme,
+  onToggleTheme,
   onJoined,
   onBack,
 }: {
   token: string
   locale: Locale
   setLocale: (value: Locale) => void
+  theme: Theme
+  onToggleTheme: () => void
   onJoined: (id: string, activeUser: User) => void
   onBack: () => void
 }) {
@@ -511,7 +663,10 @@ function Join({
     <main className="join-shell">
       <header className="landing-nav">
         <Brand compact />
-        <LanguageToggle locale={locale} setLocale={setLocale} />
+        <div className="nav-controls">
+          <ThemeToggle theme={theme} locale={locale} onToggle={onToggleTheme} />
+          <LanguageToggle locale={locale} setLocale={setLocale} />
+        </div>
       </header>
       <section className="join-card">
         <span className="join-icon">
@@ -544,6 +699,14 @@ function Join({
           <ArrowLeft size={16} /> {t.backHome}
         </button>
       </section>
+      <footer className="landing-footer">
+        <span>
+          {locale === 'es'
+            ? 'Split la Cuenta · Hecho para sobremesas sin dramas.'
+            : 'Split la Cuenta · Made for relaxed dinners, minus the math.'}
+        </span>
+        <span>{locale === 'es' ? 'Cuentas claras, amistades largas.' : 'Clear bills, lasting friendships.'}</span>
+      </footer>
     </main>
   )
 }
@@ -553,12 +716,16 @@ function Workspace({
   user,
   locale,
   setLocale,
+  theme,
+  onToggleTheme,
   onBack,
 }: {
   billId: string
   user: User
   locale: Locale
   setLocale: (value: Locale) => void
+  theme: Theme
+  onToggleTheme: () => void
   onBack: () => void
 }) {
   const t = text(locale)
@@ -844,6 +1011,7 @@ function Workspace({
           <span className="live-pill">
             <i /> {locale === 'es' ? 'En vivo' : 'Live'}
           </span>
+          <ThemeToggle theme={theme} locale={locale} onToggle={onToggleTheme} />
           <LanguageToggle locale={locale} setLocale={setLocale} />
           {isHost && (
             <button
@@ -958,6 +1126,14 @@ function Workspace({
           onClose={() => setReviewing(false)}
         />
       )}
+      <footer className="landing-footer">
+        <span>
+          {locale === 'es'
+            ? 'Split la Cuenta · Hecho para sobremesas sin dramas.'
+            : 'Split la Cuenta · Made for relaxed dinners, minus the math.'}
+        </span>
+        <span>{locale === 'es' ? 'Cuentas claras, amistades largas.' : 'Clear bills, lasting friendships.'}</span>
+      </footer>
     </main>
   )
 }
@@ -1086,11 +1262,14 @@ function Items({
           const isOver = used > itemQty + EPS
           const isExact = Math.abs(used - itemQty) <= EPS
 
+          const emoji = dishEmoji(item.name)
+          const myQty = Number(mine?.claimed_quantity ?? 0)
+
           return (
             <article className="item-row" key={item.id}>
               <div className="item-main">
-                <span className="item-icon">
-                  <ReceiptText size={17} />
+                <span className="item-icon" aria-hidden="true">
+                  {emoji ?? <UtensilsCrossed size={16} />}
                 </span>
                 <div>
                   <h3>{item.name}</h3>
@@ -1116,18 +1295,27 @@ function Items({
                     <button
                       type="button"
                       disabled={!mine}
-                      onClick={() => void onClaim(item, currentParticipant.id, Number(mine?.claimed_quantity ?? 0) - 1)}
+                      onClick={() => void onClaim(item, currentParticipant.id, Math.max(0, myQty - 1))}
                       aria-label={locale === 'es' ? 'Quitar uno' : 'Remove one'}
                     >
                       <Minus size={15} />
                     </button>
-                    <span>{quantityLabel(Number(mine?.claimed_quantity ?? 0), locale)}</span>
+                    <span>{quantityLabel(myQty, locale)}</span>
                     <button
                       type="button"
-                      onClick={() => void onClaim(item, currentParticipant.id, Number(mine?.claimed_quantity ?? 0) + 1)}
+                      onClick={() => void onClaim(item, currentParticipant.id, myQty + 1)}
                       aria-label={locale === 'es' ? 'Reclamar uno' : 'Claim one'}
                     >
                       <Plus size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="half-button"
+                      onClick={() => void onClaim(item, currentParticipant.id, myQty + 0.5)}
+                      title={locale === 'es' ? 'Sumar media porción (+0.5)' : 'Add half share (+0.5)'}
+                      aria-label={locale === 'es' ? 'Sumar media porción' : 'Add half share'}
+                    >
+                      +½
                     </button>
                   </div>
                 )}
