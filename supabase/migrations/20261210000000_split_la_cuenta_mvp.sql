@@ -185,7 +185,7 @@ create policy "owners manage groups" on public.groups for update using (owner_id
 create policy "members see memberships" on public.group_members for select using (exists (select 1 from public.group_members mine where mine.group_id = group_id and mine.user_id = auth.uid()));
 create policy "owners add members" on public.group_members for insert with check (exists (select 1 from public.groups g where g.id = group_id and g.owner_id = auth.uid()));
 
-create policy "participants read bills" on public.bills for select using (public.is_bill_participant(id));
+create policy "participants read bills" on public.bills for select using (host_id = auth.uid() or public.is_bill_participant(id));
 create policy "users create hosted bills" on public.bills for insert with check (host_id = auth.uid());
 create policy "hosts update bills" on public.bills for update using (host_id = auth.uid()) with check (host_id = auth.uid());
 create policy "hosts delete bills" on public.bills for delete using (host_id = auth.uid());
@@ -296,7 +296,11 @@ declare
   person_name text;
   bill uuid;
 begin
-  claim_row := coalesce(new, old);
+  if tg_op = 'DELETE' then
+    claim_row := old;
+  else
+    claim_row := new;
+  end if;
   select i.name, i.bill_id, p.display_name into item_name, bill, person_name from public.bill_items i join public.bill_participants p on p.id = claim_row.participant_id where i.id = claim_row.item_id;
   if tg_op = 'DELETE' then
     perform public.log_bill_activity(bill, claim_row.participant_id, 'item_updated', person_name || ' dejó de reclamar ' || item_name || '.', person_name || ' unclaimed ' || item_name || '.', jsonb_build_object('item_id', claim_row.item_id));
@@ -305,7 +309,10 @@ begin
   else
     perform public.log_bill_activity(bill, claim_row.participant_id, 'item_updated', person_name || ' actualizó su parte de ' || item_name || '.', person_name || ' updated their share of ' || item_name || '.', jsonb_build_object('item_id', claim_row.item_id, 'quantity', claim_row.claimed_quantity));
   end if;
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
 end;
 $$;
 create trigger activity_after_claim_change after insert or update or delete on public.item_claims for each row execute function public.activity_claim_changed();
