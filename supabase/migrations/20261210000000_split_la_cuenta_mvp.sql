@@ -130,6 +130,19 @@ create index item_claims_item_id_idx on public.item_claims(item_id);
 create index activity_events_bill_created_idx on public.activity_events(bill_id, created_at desc);
 create index receipt_memory_lookup_idx on public.receipt_memory(owner_id, restaurant_normalized, item_normalized);
 
+-- A deliberately small first analytics surface. Its security is inherited from bill RLS.
+create view public.group_spending_analytics with (security_invoker = true) as
+select
+  b.group_id,
+  date_trunc('month', b.created_at) as month,
+  count(*) as bill_count,
+  sum(b.total_cents) as total_spend_cents,
+  round(avg(b.total_cents))::integer as average_bill_cents,
+  round(avg(case when b.subtotal_cents > 0 then (b.tip_cents::numeric / b.subtotal_cents) * 100 end), 1) as average_tip_percent
+from public.bills b
+where b.group_id is not null and b.status in ('open', 'settled')
+group by b.group_id, date_trunc('month', b.created_at);
+
 create or replace function public.set_updated_at()
 returns trigger language plpgsql as $$
 begin
@@ -182,7 +195,7 @@ create policy "profiles can be updated by their owner" on public.profiles for up
 create policy "group members can read groups" on public.groups for select using (owner_id = auth.uid() or exists (select 1 from public.group_members gm where gm.group_id = id and gm.user_id = auth.uid()));
 create policy "users create their groups" on public.groups for insert with check (owner_id = auth.uid());
 create policy "owners manage groups" on public.groups for update using (owner_id = auth.uid()) with check (owner_id = auth.uid());
-create policy "members see memberships" on public.group_members for select using (exists (select 1 from public.group_members mine where mine.group_id = group_id and mine.user_id = auth.uid()));
+create policy "members see memberships" on public.group_members for select using (exists (select 1 from public.group_members mine where mine.group_id = public.group_members.group_id and mine.user_id = auth.uid()));
 create policy "owners add members" on public.group_members for insert with check (exists (select 1 from public.groups g where g.id = group_id and g.owner_id = auth.uid()));
 
 create policy "participants read bills" on public.bills for select using (host_id = auth.uid() or public.is_bill_participant(id));
