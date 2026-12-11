@@ -1,0 +1,35 @@
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
+
+const url = import.meta.env.VITE_SUPABASE_URL
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+
+export const isSupabaseConfigured = Boolean(url && anonKey)
+
+export const supabase: SupabaseClient | null = isSupabaseConfigured
+  ? createClient(url, anonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
+  : null
+
+export function requireSupabase(): SupabaseClient {
+  if (!supabase) {
+    throw new Error('Supabase no está configurado todavía.')
+  }
+  return supabase
+}
+
+export async function ensureAnonymousUser(displayName?: string): Promise<User> {
+  const client = requireSupabase()
+  const { data: sessionData } = await client.auth.getSession()
+  if (sessionData.session?.user) return sessionData.session.user
+
+  const { data, error } = await client.auth.signInAnonymously({
+    options: displayName ? { data: { display_name: displayName } } : undefined,
+  })
+  if (error || !data.user) throw error ?? new Error('No se pudo crear la sesión de invitado.')
+  return data.user
+}

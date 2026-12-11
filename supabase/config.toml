@@ -1,0 +1,16 @@
+project_id = "split-la-cuenta"
+
+[api]
+enabled = true
+
+[db]
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["https://*.vercel.app"]
+enable_anonymous_sign_ins = true
+
+[storage]
+enabled = true
