@@ -69,22 +69,26 @@ function dishEmoji(name: string): string | null {
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
-  if (/(taco|quesadilla|burrito|enchilada|flauta|al pastor|carnitas)/.test(n)) return '🌮'
+  if (/(pupusa|revuelta|loroco|frijol con queso|queso con loroco|ayote|chicharron con queso|jalapeno con queso)/.test(n)) return '🫓'
+  if (/(yuca|chicharron|pepesca|pescadita|merienda|casamiento|tipico|desayuno)/.test(n)) return '🥘'
+  if (/(tamal|tamales|rigua|pastelito|empanada de platano|empanada|nuegado|elote loco)/.test(n)) return '🫔'
+  if (/(coctel de concha|conchas|curiles|ceviche|camaron|shrimp|mariscada|marisco|pulpo|pescado|salmon)/.test(n)) return '🍤'
+  if (/(taco|burrito|enchilada|flauta)/.test(n)) return '🌮'
   if (/(pizza|margherita|pepperoni|focaccia)/.test(n)) return '🍕'
-  if (/(burger|hamburguesa|cheeseburger|slider)/.test(n)) return '🍔'
+  if (/(burger|hamburguesa|cheeseburger|slider|pan con pollo|panes con pollo)/.test(n)) return '🍔'
   if (/(sushi|roll|sashimi|nigiri|maki|gyoza)/.test(n)) return '🍣'
-  if (/(pasta|spaghetti|fettuccine|ravioli|lasagna|lasaña|gnocchi|penne|carbonara)/.test(n)) return '🍝'
+  if (/(pasta|spaghetti|fettuccine|ravioli|lasagna|gnocchi|penne|carbonara)/.test(n)) return '🍝'
   if (/(ensalada|salad|caesar|cesar|poke|bowl)/.test(n)) return '🥗'
-  if (/(guacamole|aguacate|avocado|nachos|totopos|ceviche|entrada|hummus|bruschetta)/.test(n)) return '🥑'
-  if (/(papas|fries|patatas|yuca|camote)/.test(n)) return '🍟'
-  if (/(sopa|ramen|pho|caldo|pozole|consome|crema)/.test(n)) return '🍜'
+  if (/(guacamole|aguacate|avocado|nachos|totopos|entrada|hummus|bruschetta)/.test(n)) return '🥑'
+  if (/(papas|fries|patatas|platano|platanos)/.test(n)) return '🍟'
+  if (/(sopa|ramen|pho|caldo|consome|crema|gallina india|pata)/.test(n)) return '🍲'
   if (/(vino|wine|malbec|cabernet|merlot|prosecco|champagne|sangria|tinto|rosado)/.test(n)) return '🍷'
-  if (/(cerveza|beer|chela|ipa|lager|michelada|stout|pinta)/.test(n)) return '🍺'
-  if (/(margarita|mojito|mezcal|tequila|spritz|negroni|coctel|cocktail|gin|paloma|ron|martini)/.test(n)) return '🍹'
-  if (/(cafe|coffee|espresso|latte|cappuccino|capuchino|americano|cortado|matcha|te\b|tea\b)/.test(n)) return '☕'
-  if (/(agua|jamaica|horchata|limonada|jugo|juice|refresco|soda|coca|cola|sparkling)/.test(n)) return '🥤'
-  if (/(postre|flan|pastel|cake|helado|ice cream|churro|tiramisu|brownie|cheesecake|tres leches|gelato)/.test(n)) return '🍰'
-  if (/(carne|steak|ribeye|arrachera|asada|filete|pollo|chicken|salmon|pescado|camaron|shrimp|pulpo|costilla)/.test(n)) return '🍽️'
+  if (/(cerveza|beer|pilsener|suprema|golden|cadejo|ipa|lager|michelada|stout|pinta)/.test(n)) return '🍺'
+  if (/(margarita|mojito|spritz|negroni|coctel|cocktail|gin|ron|martini|piña colada|pina colada)/.test(n)) return '🍹'
+  if (/(cafe|coffee|espresso|latte|cappuccino|capuchino|americano|cortado|atol|shuco|chocolate caliente|matcha|te\b|tea\b)/.test(n)) return '☕'
+  if (/(horchata|morro|cebada|tamarindo|chan|kolashanpan|kola shanpan|fresco|limonada|jugo|juice|refresco|soda|agua|coca|cola|licuado|minuta)/.test(n)) return '🥤'
+  if (/(quesadilla|semita|postre|flan|pastel|cake|helado|ice cream|churro|tiramisu|brownie|cheesecake|tres leches|gelato|poleada|budin|torreja|arroz en leche)/.test(n)) return '🍰'
+  if (/(carne|steak|ribeye|churrasco|asada|filete|pollo|chicken|costilla)/.test(n)) return '🍽️'
   return null
 }
 
@@ -415,7 +419,7 @@ function Landing({
 
           <div className="hero-ticket" aria-hidden="true">
             <div className="hero-ticket-head">
-              <span>{locale === 'es' ? 'MESA 04 · LA SOBREMESA' : 'TABLE 04 · LA SOBREMESA'}</span>
+              <span>{locale === 'es' ? 'MESA 04 · LOS PLANES' : 'TABLE 04 · LOS PLANES'}</span>
               <span className="hero-ticket-stamp">
                 <Check size={11} /> {locale === 'es' ? 'Cuadrada' : 'Balanced'}
               </span>
@@ -423,33 +427,33 @@ function Landing({
             <div className="hero-ticket-lines">
               <div className="hero-ticket-line">
                 <div className="hero-ticket-item">
-                  <span className="hero-ticket-emoji">🌮</span>
+                  <span className="hero-ticket-emoji">🫓</span>
                   <div>
-                    <strong>Tacos al Pastor ×2</strong>
+                    <strong>Pupusas revueltas ×4</strong>
                     <span>Bea · Carlos</span>
                   </div>
                 </div>
-                <span className="hero-ticket-price">$18.00</span>
+                <span className="hero-ticket-price">$6.00</span>
               </div>
               <div className="hero-ticket-line">
                 <div className="hero-ticket-item">
-                  <span className="hero-ticket-emoji">🥑</span>
+                  <span className="hero-ticket-emoji">🥘</span>
                   <div>
-                    <strong>{locale === 'es' ? 'Guacamole al centro' : 'Table Guacamole'}</strong>
+                    <strong>{locale === 'es' ? 'Yuca frita con chicharrón' : 'Fried yuca & chicharrón'}</strong>
                     <span>{locale === 'es' ? 'Compartido · ½ + ½' : 'Shared · ½ + ½'}</span>
                   </div>
                 </div>
-                <span className="hero-ticket-price">$12.00</span>
+                <span className="hero-ticket-price">$8.50</span>
               </div>
               <div className="hero-ticket-line">
                 <div className="hero-ticket-item">
-                  <span className="hero-ticket-emoji">🍹</span>
+                  <span className="hero-ticket-emoji">🥤</span>
                   <div>
-                    <strong>Agua de Jamaica</strong>
+                    <strong>Horchata de morro</strong>
                     <span>Sofía</span>
                   </div>
                 </div>
-                <span className="hero-ticket-price">$5.00</span>
+                <span className="hero-ticket-price">$3.50</span>
               </div>
             </div>
             <div className="hero-ticket-foot">
