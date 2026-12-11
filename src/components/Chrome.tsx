@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
-import { Check, CircleAlert, Moon, ReceiptText, Sun, X } from 'lucide-react'
+import { Check, CircleAlert, Moon, Sun, X } from 'lucide-react'
 import type { Locale, Theme, Toast } from '../lib/types'
+import { BrandLogoMark } from './Icons'
 
 export function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`brand ${compact ? 'compact' : ''}`}>
       <span className="brand-mark">
-        <ReceiptText size={compact ? 18 : 24} />
+        <BrandLogoMark size={compact ? 19 : 23} />
       </span>
       <span>
         Split <em>la Cuenta</em>

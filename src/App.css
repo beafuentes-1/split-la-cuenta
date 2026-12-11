@@ -425,15 +425,58 @@ button:disabled {
   min-width: 0;
 }
 
-.hero-ticket-emoji {
+.hero-ticket-icon {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
   background: var(--dish-bg);
-  font-size: 13px;
+  color: var(--dish-fg);
   flex: 0 0 auto;
+}
+
+.dish-badge {
+  border: 1px solid transparent;
+}
+
+.dish-badge.pupusa,
+.dish-badge.tamal {
+  color: var(--yellow-ink);
+  background: var(--yellow-soft);
+  border-color: var(--yellow-border);
+}
+
+.dish-badge.platter,
+.dish-badge.grill,
+.dish-badge.soup {
+  color: var(--coral-ink);
+  background: var(--coral-soft);
+}
+
+.dish-badge.salad,
+.dish-badge.fresco {
+  color: var(--green);
+  background: var(--green-soft);
+  border-color: var(--green-border);
+}
+
+.dish-badge.seafood,
+.dish-badge.beer {
+  color: var(--avatar-3-fg);
+  background: var(--avatar-3-bg);
+}
+
+.dish-badge.wine,
+.dish-badge.dessert {
+  color: var(--plum);
+  background: var(--plum-soft);
+}
+
+.dish-badge.coffee,
+.dish-badge.default {
+  color: var(--dish-fg);
+  background: var(--dish-bg);
 }
 
 .hero-ticket-item strong {

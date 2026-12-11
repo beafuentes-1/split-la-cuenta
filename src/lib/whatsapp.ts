@@ -10,8 +10,8 @@ export function buildWhatsAppSummary(data: BillData, locale: Locale): string {
   const totals = new Map(data.summary.participants.map((entry) => [entry.participant_id, entry]))
 
   const lines: string[] = [
-    `🧾 *${title}* (${dateStr})`,
-    `${locale === 'es' ? 'Total' : 'Total'}: *${formatMoney(data.bill.total_cents, data.bill.currency, moneyLocale)}*`,
+    `*${title}* (${dateStr})`,
+    `${locale === 'es' ? 'Total de la cuenta' : 'Bill total'}: *${formatMoney(data.bill.total_cents, data.bill.currency, moneyLocale)}*`,
     '',
     locale === 'es' ? '*Resumen por persona:*' : '*Per-person breakdown:*',
   ]
@@ -19,24 +19,24 @@ export function buildWhatsAppSummary(data: BillData, locale: Locale): string {
   for (const person of data.participants) {
     const summary = totals.get(person.id)
     const amount = formatMoney(summary?.total_cents ?? 0, data.bill.currency, moneyLocale)
-    const paidMark = person.is_paid ? (locale === 'es' ? ' ✅ pagado' : ' ✅ paid') : ''
-    lines.push(`• ${person.display_name}: *${amount}*${paidMark}`)
+    const paidMark = person.is_paid ? (locale === 'es' ? ' [Pagado]' : ' [Paid]') : ''
+    lines.push(`- ${person.display_name}: *${amount}*${paidMark}`)
   }
 
   if (data.bill.payment_note?.trim()) {
     lines.push('')
-    lines.push(`💳 ${locale === 'es' ? 'Cómo pagar' : 'Payment info'}: ${data.bill.payment_note.trim()}`)
+    lines.push(`${locale === 'es' ? 'Datos de pago' : 'Payment details'}: ${data.bill.payment_note.trim()}`)
   }
 
   lines.push('')
   lines.push(
     data.summary.checks.balanced
       ? locale === 'es'
-        ? '✨ Cuenta cuadrada con Split la Cuenta'
-        : '✨ Reconciled with Split la Cuenta'
+        ? 'Cuenta cuadrada con Split la Cuenta'
+        : 'Reconciled with Split la Cuenta'
       : locale === 'es'
-        ? '⚠️ Cuenta aún en revisión en Split la Cuenta'
-        : '⚠️ Bill still being reconciled on Split la Cuenta',
+        ? 'Cuenta en revisión en Split la Cuenta'
+        : 'Bill still being reconciled on Split la Cuenta',
   )
 
   return lines.join('\n')

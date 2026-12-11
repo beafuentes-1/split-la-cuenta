@@ -8,14 +8,14 @@ import {
   Sparkles,
   Trash2,
   Users,
-  UtensilsCrossed,
   X,
 } from 'lucide-react'
-import { dishEmoji, EPS, readableError } from '../lib/dishes'
+import { EPS, getDishCategory, readableError } from '../lib/dishes'
 import { text } from '../lib/i18n'
 import { formatMoney, fromCents, quantityLabel, toCents } from '../lib/money'
 import { requireSupabase } from '../lib/supabase'
 import type { BillData, BillItem, Locale, Participant, ReceiptMemoryEntry } from '../lib/types'
+import { DishIcon } from './Icons'
 
 export function ItemsPanel({
   data,
@@ -238,7 +238,7 @@ export function ItemsPanel({
           const used = claims.reduce((sum, entry) => sum + Number(entry.claimed_quantity), 0)
           const isOver = used > itemQty + EPS
           const isExact = Math.abs(used - itemQty) <= EPS
-          const emoji = dishEmoji(item.name)
+          const category = getDishCategory(item.name)
           const myQty = Number(activeClaim?.claimed_quantity ?? 0)
           const isEditing = editingId === item.id
 
@@ -290,8 +290,8 @@ export function ItemsPanel({
           return (
             <article className="item-row" key={item.id}>
               <div className="item-main">
-                <span className="item-icon" aria-hidden="true">
-                  {emoji ?? <UtensilsCrossed size={16} />}
+                <span className={`item-icon dish-badge ${category}`} aria-hidden="true">
+                  <DishIcon category={category} size={18} />
                 </span>
                 <div className="item-info">
                   <h3>{item.name}</h3>

@@ -21,6 +21,7 @@ import { formatMoney } from '../lib/money'
 import { ensureAnonymousUser, isSupabaseConfigured, requireSupabase, supabase } from '../lib/supabase'
 import type { Group, GroupAnalyticsRow, Locale, RecentBill, Theme, Toast } from '../lib/types'
 import { Brand, InfoCard, LanguageToggle, ThemeToggle, ToastMessage } from './Chrome'
+import { DishIcon } from './Icons'
 
 export function Landing({
   locale,
@@ -218,7 +219,9 @@ export function Landing({
             <div className="hero-ticket-lines">
               <div className="hero-ticket-line">
                 <div className="hero-ticket-item">
-                  <span className="hero-ticket-emoji">🫓</span>
+                  <span className="hero-ticket-icon dish-badge pupusa">
+                    <DishIcon category="pupusa" size={16} />
+                  </span>
                   <div>
                     <strong>Pupusas revueltas ×4</strong>
                     <span>Bea · Carlos</span>
@@ -228,7 +231,9 @@ export function Landing({
               </div>
               <div className="hero-ticket-line">
                 <div className="hero-ticket-item">
-                  <span className="hero-ticket-emoji">🥘</span>
+                  <span className="hero-ticket-icon dish-badge platter">
+                    <DishIcon category="platter" size={16} />
+                  </span>
                   <div>
                     <strong>{locale === 'es' ? 'Yuca frita con chicharrón' : 'Fried yuca & chicharrón'}</strong>
                     <span>{locale === 'es' ? 'Compartido · ½ + ½' : 'Shared · ½ + ½'}</span>
@@ -238,7 +243,9 @@ export function Landing({
               </div>
               <div className="hero-ticket-line">
                 <div className="hero-ticket-item">
-                  <span className="hero-ticket-emoji">🥤</span>
+                  <span className="hero-ticket-icon dish-badge fresco">
+                    <DishIcon category="fresco" size={16} />
+                  </span>
                   <div>
                     <strong>Horchata de morro</strong>
                     <span>Sofía</span>
