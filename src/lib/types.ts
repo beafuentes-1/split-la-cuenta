@@ -1,4 +1,6 @@
 export type Locale = 'es' | 'en'
+export type Theme = 'light' | 'dark'
+export type Toast = { tone: 'error' | 'success'; message: string } | null
 
 export type Bill = {
   id: string
@@ -9,6 +11,7 @@ export type Bill = {
   restaurant_normalized: string | null
   currency: string
   receipt_path: string | null
+  payment_note: string | null
   subtotal_cents: number
   tax_cents: number
   service_charge_cents: number
@@ -17,6 +20,33 @@ export type Bill = {
   total_cents: number
   tip_allocation_method: 'proportional' | 'equal'
   created_at: string
+}
+
+export type RecentBill = Pick<Bill, 'id' | 'restaurant_name' | 'currency' | 'total_cents' | 'created_at' | 'status' | 'host_id' | 'group_id'>
+
+export type Group = {
+  id: string
+  owner_id: string
+  name: string
+  created_at: string
+}
+
+export type GroupAnalyticsRow = {
+  group_id: string
+  month: string
+  bill_count: number
+  total_spend_cents: number
+  average_bill_cents: number
+  average_tip_percent: number | null
+}
+
+export type ReceiptMemoryEntry = {
+  id: string
+  restaurant_normalized: string
+  item_normalized: string
+  observed_price_cents: number
+  currency: string
+  observed_at: string
 }
 
 export type BillItem = {
@@ -39,9 +69,11 @@ export type Claim = {
 export type Participant = {
   id: string
   bill_id: string
-  user_id: string
+  user_id: string | null
   display_name: string
   role: 'host' | 'guest'
+  is_paid: boolean
+  paid_at: string | null
   joined_at: string
 }
 
@@ -54,15 +86,34 @@ export type ActivityEvent = {
   created_at: string
 }
 
+export type ParticipantSummary = {
+  participant_id: string
+  display_name: string
+  is_paid?: boolean
+  is_offline?: boolean
+  item_subtotal_cents: number
+  tax_cents?: number
+  service_charge_cents?: number
+  discount_cents?: number
+  tip_cents?: number
+  rounding_cents: number
+  total_cents: number
+}
+
 export type BillSummary = {
-  bill: Pick<Bill, 'id' | 'restaurant_name' | 'currency' | 'subtotal_cents' | 'tax_cents' | 'service_charge_cents' | 'discount_cents' | 'tip_cents' | 'total_cents'>
-  participants: Array<{
-    participant_id: string
-    display_name: string
-    item_subtotal_cents: number
-    total_cents: number
-    rounding_cents: number
-  }>
+  bill: Pick<
+    Bill,
+    | 'id'
+    | 'restaurant_name'
+    | 'currency'
+    | 'subtotal_cents'
+    | 'tax_cents'
+    | 'service_charge_cents'
+    | 'discount_cents'
+    | 'tip_cents'
+    | 'total_cents'
+  > & { status?: Bill['status'] }
+  participants: ParticipantSummary[]
   items: Array<{
     id: string
     name: string
@@ -94,6 +145,7 @@ export type ReceiptExtraction = {
   total_cents?: number
   items?: Array<{ name: string; quantity: number; line_total_cents: number }>
   confidence_note?: string
+  receipt_path?: string
 }
 
 export type BillData = {

@@ -1,0 +1,484 @@
+import { type FormEvent, useEffect, useState } from 'react'
+import type { User } from '@supabase/supabase-js'
+import {
+  BarChart3,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  FileScan,
+  Link2,
+  LoaderCircle,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Users,
+  WalletCards,
+} from 'lucide-react'
+import { readableError } from '../lib/dishes'
+import { text } from '../lib/i18n'
+import { formatMoney } from '../lib/money'
+import { ensureAnonymousUser, isSupabaseConfigured, requireSupabase, supabase } from '../lib/supabase'
+import type { Group, GroupAnalyticsRow, Locale, RecentBill, Theme, Toast } from '../lib/types'
+import { Brand, InfoCard, LanguageToggle, ThemeToggle, ToastMessage } from './Chrome'
+
+export function Landing({
+  locale,
+  setLocale,
+  theme,
+  onToggleTheme,
+  user,
+  onCreated,
+  onOpenBill,
+}: {
+  locale: Locale
+  setLocale: (value: Locale) => void
+  theme: Theme
+  onToggleTheme: () => void
+  user: User | null
+  onCreated: (id: string, activeUser: User) => void
+  onOpenBill: (id: string) => void
+}) {
+  const t = text(locale)
+  const moneyLocale = locale === 'es' ? 'es-US' : 'en-US'
+  const [restaurant, setRestaurant] = useState('')
+  const [name, setName] = useState('')
+  const [currency, setCurrency] = useState('USD')
+  const [selectedGroupId, setSelectedGroupId] = useState<string>('new')
+  const [newGroupName, setNewGroupName] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [toast, setToast] = useState<Toast>(null)
+  const [recentBills, setRecentBills] = useState<RecentBill[]>([])
+  const [groups, setGroups] = useState<Group[]>([])
+  const [analytics, setAnalytics] = useState<GroupAnalyticsRow[]>([])
+  const [showAnalytics, setShowAnalytics] = useState(false)
+
+  useEffect(() => {
+    const client = supabase
+    if (!client || !user) return
+    let active = true
+    void Promise.all([
+      client
+        .from('bills')
+        .select('id, restaurant_name, currency, total_cents, created_at, status, host_id, group_id')
+        .order('created_at', { ascending: false })
+        .limit(8),
+      client.from('groups').select('id, owner_id, name, created_at').order('created_at', { ascending: false }),
+      client.from('group_spending_analytics').select('*').order('month', { ascending: false }).limit(24),
+    ]).then(([billsRes, groupsRes, analyticsRes]) => {
+      if (!active) return
+      if (billsRes.data) setRecentBills(billsRes.data as RecentBill[])
+      if (groupsRes.data) setGroups(groupsRes.data as Group[])
+      if (analyticsRes.data) setAnalytics(analyticsRes.data as GroupAnalyticsRow[])
+    })
+    return () => {
+      active = false
+    }
+  }, [user])
+
+  const visibleBills = user ? recentBills : []
+  const visibleGroups = user ? groups : []
+  const visibleAnalytics = user ? analytics : []
+  const groupNames = new Map(visibleGroups.map((g) => [g.id, g.name]))
+
+  async function deleteRecentBill(bill: RecentBill) {
+    if (!window.confirm(t.confirmDeleteBill)) return
+    try {
+      const { error } = await requireSupabase().from('bills').delete().eq('id', bill.id)
+      if (error) throw error
+      setRecentBills((current) => current.filter((entry) => entry.id !== bill.id))
+    } catch (error) {
+      setToast({ tone: 'error', message: readableError(error, locale) })
+    }
+  }
+
+  async function create(event: FormEvent) {
+    event.preventDefault()
+    if (!name.trim() || !isSupabaseConfigured) return
+    setSaving(true)
+    setToast(null)
+    try {
+      const client = requireSupabase()
+      const activeUser = await ensureAnonymousUser(name.trim())
+      const { error: profileError } = await client
+        .from('profiles')
+        .update({ display_name: name.trim(), preferred_locale: locale })
+        .eq('id', activeUser.id)
+      if (profileError) throw profileError
+
+      let groupId: string | null = null
+      if (selectedGroupId && selectedGroupId !== 'none' && selectedGroupId !== 'new') {
+        groupId = selectedGroupId
+      } else if (newGroupName.trim()) {
+        const { data: createdGroup, error: groupError } = await client
+          .from('groups')
+          .insert({ owner_id: activeUser.id, name: newGroupName.trim() })
+          .select('id')
+          .single()
+        if (groupError) throw groupError
+        groupId = createdGroup.id as string
+
+        const { error: memberError } = await client
+          .from('group_members')
+          .insert({ group_id: groupId, user_id: activeUser.id, role: 'owner' })
+        if (memberError) throw memberError
+      }
+
+      const { data: createdBill, error: billError } = await client
+        .from('bills')
+        .insert({
+          host_id: activeUser.id,
+          group_id: groupId,
+          restaurant_name: restaurant.trim() || null,
+          restaurant_normalized: restaurant.trim().toLowerCase() || null,
+          currency,
+          status: 'draft',
+        })
+        .select('id')
+        .single()
+      if (billError) throw billError
+
+      const { error: participantError } = await client.from('bill_participants').insert({
+        bill_id: createdBill.id,
+        user_id: activeUser.id,
+        display_name: name.trim(),
+        role: 'host',
+      })
+      if (participantError) throw participantError
+
+      onCreated(createdBill.id as string, activeUser)
+    } catch (error) {
+      setToast({ tone: 'error', message: readableError(error, locale) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <main className="landing-shell">
+      <header className="landing-nav">
+        <Brand />
+        <div className="nav-controls">
+          <ThemeToggle theme={theme} locale={locale} onToggle={onToggleTheme} />
+          <LanguageToggle locale={locale} setLocale={setLocale} />
+        </div>
+      </header>
+
+      <section className="hero-grid">
+        <div className="hero-copy">
+          <div className="eyebrow">
+            <Sparkles size={15} />{' '}
+            {locale === 'es' ? 'La sobremesa, sin calculadora' : 'Long dinners, zero awkward math'}
+          </div>
+          <h1>
+            {locale === 'es' ? (
+              <>
+                Cuentas claras,
+                <br />
+                <span>amistades largas.</span>
+              </>
+            ) : (
+              <>
+                Clear bills,
+                <br />
+                <span>lasting friendships.</span>
+              </>
+            )}
+          </h1>
+          <p>
+            {locale === 'es'
+              ? 'Sube el recibo, comparte un enlace y cada persona reclama lo suyo. Con cálculos que todos pueden revisar.'
+              : 'Upload the receipt, share one link, and everyone claims their items. With calculations everyone can review.'}
+          </p>
+          <div className="trust-row">
+            <span>
+              <ShieldCheck size={17} /> {locale === 'es' ? 'Cálculos verificables' : 'Verifiable math'}
+            </span>
+            <span>
+              <Users size={17} /> {locale === 'es' ? 'Sin registro' : 'No sign-up'}
+            </span>
+            <span>
+              <Sparkles size={17} /> {locale === 'es' ? 'En vivo para toda la mesa' : 'Live for the whole table'}
+            </span>
+          </div>
+
+          <div className="hero-ticket" aria-hidden="true">
+            <div className="hero-ticket-head">
+              <span>{locale === 'es' ? 'MESA 04 · LOS PLANES' : 'TABLE 04 · LOS PLANES'}</span>
+              <span className="hero-ticket-stamp">
+                <Check size={11} /> {locale === 'es' ? 'Cuadrada' : 'Balanced'}
+              </span>
+            </div>
+            <div className="hero-ticket-lines">
+              <div className="hero-ticket-line">
+                <div className="hero-ticket-item">
+                  <span className="hero-ticket-emoji">🫓</span>
+                  <div>
+                    <strong>Pupusas revueltas ×4</strong>
+                    <span>Bea · Carlos</span>
+                  </div>
+                </div>
+                <span className="hero-ticket-price">$6.00</span>
+              </div>
+              <div className="hero-ticket-line">
+                <div className="hero-ticket-item">
+                  <span className="hero-ticket-emoji">🥘</span>
+                  <div>
+                    <strong>{locale === 'es' ? 'Yuca frita con chicharrón' : 'Fried yuca & chicharrón'}</strong>
+                    <span>{locale === 'es' ? 'Compartido · ½ + ½' : 'Shared · ½ + ½'}</span>
+                  </div>
+                </div>
+                <span className="hero-ticket-price">$8.50</span>
+              </div>
+              <div className="hero-ticket-line">
+                <div className="hero-ticket-item">
+                  <span className="hero-ticket-emoji">🥤</span>
+                  <div>
+                    <strong>Horchata de morro</strong>
+                    <span>Sofía</span>
+                  </div>
+                </div>
+                <span className="hero-ticket-price">$3.50</span>
+              </div>
+            </div>
+            <div className="hero-ticket-foot">
+              <span>{locale === 'es' ? '0¢ de diferencia' : '0¢ difference'}</span>
+              <span>{locale === 'es' ? 'Propina + impuestos listos' : 'Tax + tip settled'}</span>
+            </div>
+          </div>
+
+          {visibleBills.length > 0 && (
+            <div className="recent-bills">
+              <div className="recent-bills-head">
+                <span className="section-kicker">
+                  {locale === 'es' ? 'Tus cuentas recientes' : 'Your recent bills'}
+                </span>
+                {visibleGroups.length > 0 && (
+                  <button
+                    type="button"
+                    className="analytics-toggle"
+                    onClick={() => setShowAnalytics((open) => !open)}
+                  >
+                    <BarChart3 size={13} /> {t.groupAnalytics}
+                  </button>
+                )}
+              </div>
+
+              {showAnalytics && (
+                <div className="analytics-card">
+                  {visibleAnalytics.length === 0 ? (
+                    <p className="muted">
+                      {locale === 'es'
+                        ? 'Aún no hay cuentas abiertas o pagadas en tus grupos.'
+                        : 'No open or settled bills in your groups yet.'}
+                    </p>
+                  ) : (
+                    <div className="analytics-grid">
+                      {visibleAnalytics.map((row) => (
+                        <div className="analytics-row" key={`${row.group_id}-${row.month}`}>
+                          <div>
+                            <strong>{groupNames.get(row.group_id) ?? (locale === 'es' ? 'Grupo' : 'Group')}</strong>
+                            <span>
+                              {new Intl.DateTimeFormat(moneyLocale, { month: 'short', year: 'numeric' }).format(
+                                new Date(row.month),
+                              )}{' '}
+                              · {row.bill_count} {row.bill_count === 1 ? (locale === 'es' ? 'cuenta' : 'bill') : (locale === 'es' ? 'cuentas' : 'bills')}
+                            </span>
+                          </div>
+                          <div className="analytics-metrics tabular">
+                            <strong>{formatMoney(row.total_spend_cents, 'USD', moneyLocale)}</strong>
+                            <span>
+                              {locale === 'es' ? 'Prom.' : 'Avg.'}{' '}
+                              {formatMoney(row.average_bill_cents, 'USD', moneyLocale)}
+                              {row.average_tip_percent != null ? ` · ${row.average_tip_percent}% tip` : ''}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="recent-bills-list">
+                {visibleBills.map((bill) => (
+                  <div className="recent-bill-wrap" key={bill.id}>
+                    <button
+                      type="button"
+                      className="recent-bill-row"
+                      onClick={() => onOpenBill(bill.id)}
+                    >
+                      <div>
+                        <strong>
+                          {bill.restaurant_name || (locale === 'es' ? 'Cuenta sin nombre' : 'Untitled bill')}
+                          {bill.status === 'settled' && (
+                            <span className="status-pill settled">{t.settledBadge}</span>
+                          )}
+                        </strong>
+                        <span>
+                          {new Intl.DateTimeFormat(moneyLocale, { dateStyle: 'medium' }).format(
+                            new Date(bill.created_at),
+                          )}
+                          {bill.group_id && groupNames.get(bill.group_id)
+                            ? ` · ${groupNames.get(bill.group_id)}`
+                            : ''}
+                        </span>
+                      </div>
+                      <span className="recent-bill-right">
+                        {formatMoney(bill.total_cents, bill.currency, moneyLocale)}
+                        <ChevronRight size={15} />
+                      </span>
+                    </button>
+                    {user && bill.host_id === user.id && (
+                      <button
+                        type="button"
+                        className="recent-bill-delete"
+                        onClick={() => void deleteRecentBill(bill)}
+                        aria-label={t.deleteBill}
+                        title={t.deleteBill}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="start-card">
+          <div className="start-card-heading">
+            <span className="step">01</span>
+            <div>
+              <h2>{t.createBill}</h2>
+              <p>{locale === 'es' ? 'Tú tienes el control' : 'You are in control'}</p>
+            </div>
+          </div>
+          {!isSupabaseConfigured && (
+            <div className="setup-notice">
+              <CircleAlert size={18} />
+              <div>
+                <strong>{t.setupTitle}</strong>
+                <p>{t.setupDescription}</p>
+              </div>
+            </div>
+          )}
+          <form className="create-form" onSubmit={create}>
+            <label>
+              {t.restaurant}
+              <input
+                value={restaurant}
+                onChange={(e) => setRestaurant(e.target.value)}
+                placeholder={t.restaurantPlaceholder}
+                maxLength={100}
+              />
+            </label>
+            <label>
+              {t.yourName}
+              <input
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t.namePlaceholder}
+                maxLength={60}
+              />
+            </label>
+            <div className="form-pair">
+              <label>
+                {t.currency}
+                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                  <option value="USD">USD — $</option>
+                  <option value="EUR">EUR — €</option>
+                  <option value="MXN">MXN — $</option>
+                </select>
+              </label>
+              {visibleGroups.length > 0 ? (
+                <label>
+                  {t.optionalGroup}
+                  <select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)}>
+                    <option value="none">{t.noGroup}</option>
+                    {visibleGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                    <option value="new">+ {t.newGroup}</option>
+                  </select>
+                </label>
+              ) : (
+                <label>
+                  {t.optionalGroup}
+                  <input
+                    value={newGroupName}
+                    onChange={(e) => setNewGroupName(e.target.value)}
+                    placeholder={t.groupPlaceholder}
+                    maxLength={80}
+                  />
+                </label>
+              )}
+            </div>
+            {visibleGroups.length > 0 && selectedGroupId === 'new' && (
+              <label>
+                {t.newGroup}
+                <input
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  placeholder={t.groupPlaceholder}
+                  maxLength={80}
+                />
+              </label>
+            )}
+            {toast && <ToastMessage toast={toast} />}
+            <button className="primary-button" disabled={saving || !isSupabaseConfigured}>
+              {saving ? <LoaderCircle className="spin" size={18} /> : <WalletCards size={18} />}
+              {t.start}
+              <ChevronRight size={18} />
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section className="how-it-works">
+        <InfoCard
+          number="1"
+          icon={<FileScan size={22} />}
+          title={locale === 'es' ? 'Lee el recibo' : 'Read the receipt'}
+          body={
+            locale === 'es'
+              ? 'AI extrae platos y totales para que los revises.'
+              : 'AI extracts items and totals for you to review.'
+          }
+        />
+        <InfoCard
+          number="2"
+          icon={<Link2 size={22} />}
+          title={locale === 'es' ? 'Comparte' : 'Share'}
+          body={
+            locale === 'es'
+              ? 'Envía un enlace o código QR privado.'
+              : 'Send a private link or QR code.'
+          }
+        />
+        <InfoCard
+          number="3"
+          icon={<ShieldCheck size={22} />}
+          title={locale === 'es' ? 'Cuadra' : 'Reconcile'}
+          body={
+            locale === 'es'
+              ? 'Todos ven una cuenta justa, en tiempo real.'
+              : 'Everyone sees a fair bill in real time.'
+          }
+        />
+      </section>
+
+      <footer className="landing-footer">
+        <span>
+          {locale === 'es'
+            ? 'Split la Cuenta · Hecho para sobremesas sin dramas.'
+            : 'Split la Cuenta · Made for relaxed dinners, minus the math.'}
+        </span>
+        <span>{locale === 'es' ? 'Cuentas claras, amistades largas.' : 'Clear bills, lasting friendships.'}</span>
+      </footer>
+    </main>
+  )
+}

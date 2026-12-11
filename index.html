@@ -3,8 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6f2e8" />
+    <meta name="theme-color" content="#f5f0e5" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="La Cuenta" />
+    <meta name="description" content="Cuentas claras, amistades largas. Sube el recibo, comparte un enlace y divide la cuenta en tiempo real." />
     <title>Split la Cuenta — Cuentas claras, amistades largas</title>
     <script>
       ;(() => {
@@ -13,7 +18,7 @@
           const dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
           document.documentElement.dataset.theme = dark ? 'dark' : 'light'
           const meta = document.querySelector('meta[name="theme-color"]')
-          if (meta) meta.setAttribute('content', dark ? '#101412' : '#f6f2e8')
+          if (meta) meta.setAttribute('content', dark ? '#0f1311' : '#f5f0e5')
         } catch {}
       })()
     </script>

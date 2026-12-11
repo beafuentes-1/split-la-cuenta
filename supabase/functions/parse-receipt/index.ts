@@ -6,6 +6,9 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
+const MAX_SCANS_PER_BILL = 6
+const MAX_SCANS_PER_HOUR = 15
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -126,12 +129,24 @@ Deno.serve(async (request) => {
     const { data: bill, error: billError } = await admin.from('bills').select('id, host_id, currency').eq('id', billId).single()
     if (billError || !bill || bill.host_id !== user.id) return error('Only the bill host can scan a receipt', 403)
 
+    // Rate limit per bill & per user/hour
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    const [billUsage, userUsage] = await Promise.all([
+      admin.from('ai_usage_logs').select('id', { count: 'exact', head: true }).eq('bill_id', billId).eq('endpoint', 'parse-receipt'),
+      admin.from('ai_usage_logs').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('endpoint', 'parse-receipt').gte('created_at', oneHourAgo),
+    ])
+    if ((billUsage.count ?? 0) >= MAX_SCANS_PER_BILL || (userUsage.count ?? 0) >= MAX_SCANS_PER_HOUR) {
+      return error('Rate limit exceeded for receipt scanning. Please try again later.', 429)
+    }
+
     const { data: file, error: fileError } = await admin.storage.from('receipts').download(storagePath)
     if (fileError || !file) return error('Receipt file was not found', 404)
 
     const mimeType = inferImageMime(storagePath, file.type)
     if (!mimeType) return error('Use a JPG, PNG, or WEBP receipt image', 415)
     if (file.size > 8 * 1024 * 1024) return error('Receipt image must be smaller than 8 MB', 413)
+
+    await admin.from('ai_usage_logs').insert({ user_id: user.id, bill_id: billId, endpoint: 'parse-receipt' })
 
     const imageUrl = `data:${mimeType};base64,${toBase64(await file.arrayBuffer())}`
     const model = Deno.env.get('OPENAI_RECEIPT_MODEL') ?? 'gpt-4.1-mini'

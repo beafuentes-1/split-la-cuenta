@@ -6,6 +6,9 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
+const MAX_QUESTIONS_PER_BILL = 25
+const MAX_QUESTIONS_PER_HOUR = 40
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -39,6 +42,7 @@ Deno.serve(async (request) => {
 
     const url = Deno.env.get('SUPABASE_URL')!
     const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY')!
+    const serviceRole = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const openaiKey = Deno.env.get('OPENAI_API_KEY')
     if (!openaiKey) return error('Dining assistant is not configured', 503)
 
@@ -56,6 +60,18 @@ Deno.serve(async (request) => {
         .maybeSingle(),
     ])
     if (summaryError || !summary) return error('You do not have access to this bill', 403)
+
+    // Rate limit per bill & per user/hour
+    const admin = createClient(url, serviceRole)
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    const [billUsage, userUsage] = await Promise.all([
+      admin.from('ai_usage_logs').select('id', { count: 'exact', head: true }).eq('bill_id', billId).eq('endpoint', 'dining-assistant'),
+      admin.from('ai_usage_logs').select('id', { count: 'exact', head: true }).eq('user_id', userData.user.id).eq('endpoint', 'dining-assistant').gte('created_at', oneHourAgo),
+    ])
+    if ((billUsage.count ?? 0) >= MAX_QUESTIONS_PER_BILL || (userUsage.count ?? 0) >= MAX_QUESTIONS_PER_HOUR) {
+      return error('Rate limit exceeded for dining assistant. Please try again later.', 429)
+    }
+    await admin.from('ai_usage_logs').insert({ user_id: userData.user.id, bill_id: billId, endpoint: 'dining-assistant' })
 
     const language = locale === 'en' ? 'English' : 'natural Spanish'
     const callerLine = caller
