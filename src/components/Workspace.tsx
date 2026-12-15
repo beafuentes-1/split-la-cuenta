@@ -2,6 +2,7 @@ import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'reac
 import type { User } from '@supabase/supabase-js'
 import {
   ArrowLeft,
+  Camera,
   CircleAlert,
   FileScan,
   Image as ImageIcon,
@@ -11,7 +12,9 @@ import {
 } from 'lucide-react'
 import { EPS, readableError } from '../lib/dishes'
 import { text } from '../lib/i18n'
+import { prepareReceiptImage } from '../lib/image'
 import { formatMoney } from '../lib/money'
+import { computeEvenShares } from '../lib/split'
 import { requireSupabase, supabase } from '../lib/supabase'
 import type {
   ActivityEvent,
@@ -68,6 +71,7 @@ export function Workspace({
   const [memoryOptIn, setMemoryOptIn] = useState(false)
   const [memoryItems, setMemoryItems] = useState<ReceiptMemoryEntry[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
   const reloadTimerRef = useRef<number | null>(null)
   const itemIdsRef = useRef<Set<string>>(new Set())
 
@@ -256,19 +260,29 @@ export function Workspace({
     }
   }
 
-  async function splitEveryone(item: BillItem) {
-    if (!data || data.participants.length === 0) return
-    const count = data.participants.length
-    const totalMilli = Math.round(Number(item.quantity) * 1000)
-    const baseMilli = Math.floor(totalMilli / count)
-    const remainderMilli = totalMilli - baseMilli * count
+  async function splitAmong(item: BillItem, selectedIds: string[]) {
+    if (!data) return
+    const shares = computeEvenShares(Number(item.quantity), selectedIds)
+    if (shares.length === 0) return
+    const selectedSet = new Set(shares.map((s) => s.participantId))
+    const unselectedExisting = data.claims
+      .filter((c) => c.item_id === item.id && !selectedSet.has(c.participant_id))
+      .map((c) => c.participant_id)
 
     try {
       const client = requireSupabase()
-      const rows = data.participants.map((person, index) => ({
+      if (unselectedExisting.length > 0) {
+        const { error: deleteError } = await client
+          .from('item_claims')
+          .delete()
+          .eq('item_id', item.id)
+          .in('participant_id', unselectedExisting)
+        if (deleteError) throw deleteError
+      }
+      const rows = shares.map((share) => ({
         item_id: item.id,
-        participant_id: person.id,
-        claimed_quantity: Number(((baseMilli + (index === 0 ? remainderMilli : 0)) / 1000).toFixed(3)),
+        participant_id: share.participantId,
+        claimed_quantity: share.quantity,
       }))
       const { error } = await client
         .from('item_claims')
@@ -389,11 +403,12 @@ export function Workspace({
   }
 
   async function scan(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    if (!file) return
+    const rawFile = event.target.files?.[0]
+    if (!rawFile) return
     setScanning(true)
     setToast(null)
     try {
+      const file = await prepareReceiptImage(rawFile, locale)
       const client = requireSupabase()
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-')
       const path = `${user.id}/${billId}/${crypto.randomUUID()}-${safeName}`
@@ -411,10 +426,12 @@ export function Workspace({
       setExtraction({ ...(response?.extraction ?? response), receipt_path: path } as ReceiptExtraction)
       setReviewing(true)
     } catch (error) {
-      setToast({ tone: 'error', message: readableError(error, locale) })
+      const customMsg = error instanceof Error && /imagen|image|foto|photo|8 MB/i.test(error.message) ? error.message : null
+      setToast({ tone: 'error', message: customMsg ?? readableError(error, locale) })
     } finally {
       setScanning(false)
       if (fileRef.current) fileRef.current.value = ''
+      if (cameraRef.current) cameraRef.current.value = ''
     }
   }
 
@@ -592,13 +609,30 @@ export function Workspace({
                     : 'Upload it and AI prepares a first draft for you to review.'}
                 </p>
               </div>
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={scan} />
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/*" hidden onChange={scan} />
+              <input
+                ref={cameraRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                hidden
+                onChange={scan}
+              />
               <div className="receipt-action-buttons">
                 {data.bill.receipt_path && (
                   <button type="button" className="small-button" onClick={() => void openReceiptPreview()}>
                     <ImageIcon size={15} /> {t.viewReceipt}
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="small-button camera-capture-button"
+                  disabled={scanning}
+                  onClick={() => cameraRef.current?.click()}
+                >
+                  <Camera size={15} />
+                  {locale === 'es' ? 'Cámara' : 'Camera'}
+                </button>
                 <button
                   type="button"
                   className="secondary-button"
@@ -624,7 +658,7 @@ export function Workspace({
             onToggleMemoryOptIn={toggleMemoryOptIn}
             onSaveMemoryItem={saveMemoryItem}
             onClaim={claim}
-            onSplitEveryone={splitEveryone}
+            onSplitAmong={splitAmong}
             onRefresh={load}
             onError={(message) => setToast({ tone: 'error', message })}
           />

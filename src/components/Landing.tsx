@@ -8,6 +8,7 @@ import {
   FileScan,
   Link2,
   LoaderCircle,
+  Mail,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -55,6 +56,10 @@ export function Landing({
   const [groups, setGroups] = useState<Group[]>([])
   const [analytics, setAnalytics] = useState<GroupAnalyticsRow[]>([])
   const [showAnalytics, setShowAnalytics] = useState(false)
+  const [showBackup, setShowBackup] = useState(false)
+  const [backupEmail, setBackupEmail] = useState('')
+  const [backupSaving, setBackupSaving] = useState(false)
+  const [backupToast, setBackupToast] = useState<Toast>(null)
 
   useEffect(() => {
     const client = supabase
@@ -102,6 +107,30 @@ export function Landing({
       setRecentBills((current) => current.filter((entry) => entry.id !== bill.id))
     } catch (error) {
       setToast({ tone: 'error', message: readableError(error, locale) })
+    }
+  }
+
+  async function saveHistoryWithEmail(event: FormEvent) {
+    event.preventDefault()
+    const clean = backupEmail.trim()
+    if (!clean) return
+    setBackupSaving(true)
+    setBackupToast(null)
+    try {
+      const { error } = await requireSupabase().auth.updateUser({ email: clean })
+      if (error) throw error
+      setBackupEmail('')
+      setBackupToast({
+        tone: 'success',
+        message:
+          locale === 'es'
+            ? 'Te enviamos un enlace de confirmación a tu correo para guardar tu historial.'
+            : 'We sent a confirmation link to your email to keep your history across devices.',
+      })
+    } catch (error) {
+      setBackupToast({ tone: 'error', message: readableError(error, locale) })
+    } finally {
+      setBackupSaving(false)
     }
   }
 
@@ -272,16 +301,51 @@ export function Landing({
                 <span className="section-kicker">
                   {locale === 'es' ? 'Tus cuentas recientes' : 'Your recent bills'}
                 </span>
-                {visibleGroups.length > 0 && (
-                  <button
-                    type="button"
-                    className="analytics-toggle"
-                    onClick={() => setShowAnalytics((open) => !open)}
-                  >
-                    <BarChart3 size={13} /> {t.groupAnalytics}
-                  </button>
-                )}
+                <div className="recent-bills-actions">
+                  {visibleGroups.length > 0 && (
+                    <button
+                      type="button"
+                      className="analytics-toggle"
+                      onClick={() => setShowAnalytics((open) => !open)}
+                    >
+                      <BarChart3 size={13} /> {t.groupAnalytics}
+                    </button>
+                  )}
+                  {user?.is_anonymous && (
+                    <button
+                      type="button"
+                      className="analytics-toggle"
+                      onClick={() => setShowBackup((open) => !open)}
+                    >
+                      <Mail size={13} /> {locale === 'es' ? 'Guardar historial' : 'Save history'}
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {showBackup && user?.is_anonymous && (
+                <form className="save-history-card" onSubmit={saveHistoryWithEmail}>
+                  <p>
+                    {locale === 'es'
+                      ? 'Opcional: vincula tu correo para no perder tus cuentas ni grupos si cambias de dispositivo.'
+                      : 'Optional: link your email so your bills and groups stay saved across devices.'}
+                  </p>
+                  <div className="save-history-row">
+                    <input
+                      type="email"
+                      required
+                      value={backupEmail}
+                      onChange={(e) => setBackupEmail(e.target.value)}
+                      placeholder={locale === 'es' ? 'tu@correo.com' : 'you@email.com'}
+                    />
+                    <button type="submit" className="small-button" disabled={backupSaving}>
+                      {backupSaving ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}
+                      {locale === 'es' ? 'Vincular' : 'Link'}
+                    </button>
+                  </div>
+                  {backupToast && <ToastMessage toast={backupToast} onDismiss={() => setBackupToast(null)} />}
+                </form>
+              )}
 
               {showAnalytics && (
                 <div className="analytics-card">

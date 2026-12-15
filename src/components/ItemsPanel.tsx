@@ -29,7 +29,7 @@ export function ItemsPanel({
   onToggleMemoryOptIn,
   onSaveMemoryItem,
   onClaim,
-  onSplitEveryone,
+  onSplitAmong,
   onRefresh,
   onError,
 }: {
@@ -44,7 +44,7 @@ export function ItemsPanel({
   onToggleMemoryOptIn: (next: boolean) => Promise<void>
   onSaveMemoryItem: (name: string, cents: number) => Promise<void>
   onClaim: (item: BillItem, participantId: string, quantity: number) => Promise<void>
-  onSplitEveryone: (item: BillItem) => Promise<void>
+  onSplitAmong: (item: BillItem, participantIds: string[]) => Promise<void>
   onRefresh: () => Promise<void>
   onError: (message: string) => void
 }) {
@@ -54,6 +54,9 @@ export function ItemsPanel({
   const [draft, setDraft] = useState({ name: '', quantity: '1', price: '' })
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editDraft, setEditDraft] = useState({ name: '', quantity: '1', price: '' })
+  const [splittingItemId, setSplittingItemId] = useState<string | null>(null)
+  const [selectedSplitIds, setSelectedSplitIds] = useState<string[]>([])
+  const [savingSplit, setSavingSplit] = useState(false)
 
   const participantById = useMemo(
     () => new Map(data.participants.map((p) => [p.id, p])),
@@ -179,6 +182,39 @@ export function ItemsPanel({
     }
   }
 
+  function openSplitPicker(item: BillItem) {
+    if (splittingItemId === item.id) {
+      setSplittingItemId(null)
+      return
+    }
+    const existingClaimantIds = data.claims
+      .filter((entry) => entry.item_id === item.id)
+      .map((entry) => entry.participant_id)
+    setSelectedSplitIds(
+      existingClaimantIds.length > 0 ? existingClaimantIds : data.participants.map((p) => p.id),
+    )
+    setSplittingItemId(item.id)
+  }
+
+  function toggleSplitPerson(participantId: string) {
+    setSelectedSplitIds((current) =>
+      current.includes(participantId)
+        ? current.filter((id) => id !== participantId)
+        : [...current, participantId],
+    )
+  }
+
+  async function applySplitPicker(item: BillItem) {
+    if (selectedSplitIds.length === 0) return
+    setSavingSplit(true)
+    try {
+      await onSplitAmong(item, selectedSplitIds)
+      setSplittingItemId(null)
+    } finally {
+      setSavingSplit(false)
+    }
+  }
+
   return (
     <section className="panel items-panel">
       <div className="panel-heading">
@@ -288,113 +324,178 @@ export function ItemsPanel({
           }
 
           return (
-            <article className="item-row" key={item.id}>
-              <div className="item-main">
-                <span className={`item-icon dish-badge ${category}`} aria-hidden="true">
-                  <DishIcon category={category} size={18} />
-                </span>
-                <div className="item-info">
-                  <h3>{item.name}</h3>
-                  <p>
-                    {quantityLabel(itemQty, locale)} ×{' '}
-                    {formatMoney(Math.round(item.line_total_cents / itemQty), data.bill.currency, moneyLocale)}
-                  </p>
-                  {claims.length > 0 && (
-                    <div className="claimant-chips">
-                      {claims.map((entry) => {
-                        const person = participantById.get(entry.participant_id)
-                        if (!person) return null
-                        return (
-                          <span
-                            key={entry.id}
-                            className={`claimant-chip ${entry.participant_id === actingParticipant?.id ? 'mine' : ''}`}
-                          >
-                            {person.display_name} · {quantityLabel(Number(entry.claimed_quantity), locale)}
-                          </span>
-                        )
-                      })}
-                    </div>
-                  )}
+            <div className="item-block" key={item.id}>
+              <article className="item-row">
+                <div className="item-main">
+                  <span className={`item-icon dish-badge ${category}`} aria-hidden="true">
+                    <DishIcon category={category} size={18} />
+                  </span>
+                  <div className="item-info">
+                    <h3>{item.name}</h3>
+                    <p>
+                      {quantityLabel(itemQty, locale)} ×{' '}
+                      {formatMoney(Math.round(item.line_total_cents / itemQty), data.bill.currency, moneyLocale)}
+                    </p>
+                    {claims.length > 0 && (
+                      <div className="claimant-chips">
+                        {claims.map((entry) => {
+                          const person = participantById.get(entry.participant_id)
+                          if (!person) return null
+                          return (
+                            <span
+                              key={entry.id}
+                              className={`claimant-chip ${entry.participant_id === actingParticipant?.id ? 'mine' : ''}`}
+                            >
+                              {person.display_name} · {quantityLabel(Number(entry.claimed_quantity), locale)}
+                            </span>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              <div className="item-right">
-                <strong>{formatMoney(item.line_total_cents, data.bill.currency, moneyLocale)}</strong>
-                <span className={`allocation-status ${isOver ? 'danger' : isExact ? 'done' : ''}`}>
-                  {isOver
-                    ? t.overclaimed
-                    : isExact
-                      ? t.claimed
-                      : `${quantityLabel(Math.max(0, itemQty - used), locale)} ${t.unclaimed.toLowerCase()}`}
-                </span>
-              </div>
+                <div className="item-right">
+                  <strong>{formatMoney(item.line_total_cents, data.bill.currency, moneyLocale)}</strong>
+                  <span className={`allocation-status ${isOver ? 'danger' : isExact ? 'done' : ''}`}>
+                    {isOver
+                      ? t.overclaimed
+                      : isExact
+                        ? t.claimed
+                        : `${quantityLabel(Math.max(0, itemQty - used), locale)} ${t.unclaimed.toLowerCase()}`}
+                  </span>
+                </div>
 
-              <div className="item-actions">
-                {actingParticipant && (
-                  <div className="claim-controls">
-                    <button
-                      type="button"
-                      disabled={!activeClaim}
-                      onClick={() =>
-                        void onClaim(item, actingParticipant.id, Math.max(0, myQty - (myQty < 1 ? myQty : 1)))
-                      }
-                      aria-label={locale === 'es' ? 'Quitar uno' : 'Remove one'}
-                    >
-                      <Minus size={15} />
-                    </button>
-                    <span>{quantityLabel(myQty, locale)}</span>
-                    <button
-                      type="button"
-                      onClick={() => void onClaim(item, actingParticipant.id, myQty + 1)}
-                      aria-label={locale === 'es' ? 'Reclamar uno' : 'Claim one'}
-                    >
-                      <Plus size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="half-button"
-                      onClick={() => void onClaim(item, actingParticipant.id, myQty + 0.5)}
-                      title={locale === 'es' ? 'Sumar media porción (+0.5)' : 'Add half share (+0.5)'}
-                      aria-label={locale === 'es' ? 'Sumar media porción' : 'Add half share'}
-                    >
-                      +½
-                    </button>
-                    {isHost && data.participants.length > 1 && (
+                <div className="item-actions">
+                  {actingParticipant && (
+                    <div className="claim-controls">
+                      <button
+                        type="button"
+                        disabled={!activeClaim}
+                        onClick={() =>
+                          void onClaim(item, actingParticipant.id, Math.max(0, myQty - (myQty < 1 ? myQty : 1)))
+                        }
+                        aria-label={locale === 'es' ? 'Quitar uno' : 'Remove one'}
+                      >
+                        <Minus size={15} />
+                      </button>
+                      <span>{quantityLabel(myQty, locale)}</span>
+                      <button
+                        type="button"
+                        onClick={() => void onClaim(item, actingParticipant.id, myQty + 1)}
+                        aria-label={locale === 'es' ? 'Reclamar uno' : 'Claim one'}
+                      >
+                        <Plus size={15} />
+                      </button>
                       <button
                         type="button"
                         className="half-button"
-                        onClick={() => void onSplitEveryone(item)}
-                        title={t.splitEveryone}
-                        aria-label={t.splitEveryone}
+                        onClick={() => void onClaim(item, actingParticipant.id, myQty + 0.5)}
+                        title={locale === 'es' ? 'Sumar media porción (+0.5)' : 'Add half share (+0.5)'}
+                        aria-label={locale === 'es' ? 'Sumar media porción' : 'Add half share'}
                       >
-                        <Users size={12} />
+                        +½
                       </button>
-                    )}
+                      {isHost && data.participants.length > 1 && (
+                        <button
+                          type="button"
+                          className={`half-button ${splittingItemId === item.id ? 'active-split' : ''}`}
+                          onClick={() => openSplitPicker(item)}
+                          title={locale === 'es' ? 'Elegir quién compartió este plato' : 'Choose who shared this item'}
+                          aria-label={locale === 'es' ? 'Elegir quién compartió este plato' : 'Choose who shared this item'}
+                          aria-expanded={splittingItemId === item.id}
+                        >
+                          <Users size={12} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {isHost && (
+                    <>
+                      <button
+                        type="button"
+                        className="item-edit-button"
+                        onClick={() => startEdit(item)}
+                        aria-label={`${t.editItem}: ${item.name}`}
+                        title={t.editItem}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="item-delete-button"
+                        onClick={() => void removeItem(item)}
+                        aria-label={locale === 'es' ? `Eliminar ${item.name}` : `Delete ${item.name}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </article>
+
+              {isHost && splittingItemId === item.id && (
+                <div className="split-picker">
+                  <div className="split-picker-head">
+                    <span>
+                      {locale === 'es'
+                        ? '¿Quién compartió este plato?'
+                        : 'Who shared this item?'}
+                    </span>
+                    <div className="split-picker-quick">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSplitIds(data.participants.map((p) => p.id))}
+                      >
+                        {locale === 'es' ? 'Todos' : 'Everyone'}
+                      </button>
+                      {currentParticipant && (
+                        <button type="button" onClick={() => setSelectedSplitIds([currentParticipant.id])}>
+                          {locale === 'es' ? 'Solo yo' : 'Only me'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                )}
-                {isHost && (
-                  <>
+                  <div className="split-picker-chips">
+                    {data.participants.map((person) => {
+                      const selected = selectedSplitIds.includes(person.id)
+                      return (
+                        <button
+                          type="button"
+                          key={person.id}
+                          className={`split-person-chip ${selected ? 'selected' : ''}`}
+                          onClick={() => toggleSplitPerson(person.id)}
+                          aria-pressed={selected}
+                        >
+                          {selected && <Check size={12} />}
+                          {person.display_name}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div className="split-picker-actions">
                     <button
                       type="button"
-                      className="item-edit-button"
-                      onClick={() => startEdit(item)}
-                      aria-label={`${t.editItem}: ${item.name}`}
-                      title={t.editItem}
+                      className="text-button compact-text-button"
+                      onClick={() => setSplittingItemId(null)}
                     >
-                      <Pencil size={13} />
+                      {t.cancel}
                     </button>
                     <button
                       type="button"
-                      className="item-delete-button"
-                      onClick={() => void removeItem(item)}
-                      aria-label={locale === 'es' ? `Eliminar ${item.name}` : `Delete ${item.name}`}
+                      className="small-button"
+                      disabled={savingSplit || selectedSplitIds.length === 0}
+                      onClick={() => void applySplitPicker(item)}
                     >
-                      <Trash2 size={14} />
+                      <Check size={14} />
+                      {locale === 'es'
+                        ? `Dividir entre ${selectedSplitIds.length}`
+                        : `Split ${selectedSplitIds.length} ways`}
                     </button>
-                  </>
-                )}
-              </div>
-            </article>
+                  </div>
+                </div>
+              )}
+            </div>
           )
         })}
       </div>

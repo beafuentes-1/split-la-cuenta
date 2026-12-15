@@ -4,6 +4,7 @@ import { LoaderCircle } from 'lucide-react'
 import './App.css'
 import { Join } from './components/Join'
 import { Landing } from './components/Landing'
+import { OfflineBanner } from './components/OfflineBanner'
 import { Workspace } from './components/Workspace'
 import { text } from './lib/i18n'
 import { supabase } from './lib/supabase'
@@ -94,39 +95,48 @@ export default function App() {
 
   if (joinToken) {
     return (
-      <Join
-        token={joinToken}
-        locale={locale}
-        setLocale={setLocale}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onJoined={openBill}
-        onBack={goHome}
-      />
+      <>
+        <OfflineBanner locale={locale} />
+        <Join
+          token={joinToken}
+          locale={locale}
+          setLocale={setLocale}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onJoined={openBill}
+          onBack={goHome}
+        />
+      </>
     )
   }
 
   if (billId && !authReady) {
     const t = text(locale)
     return (
-      <main className="loading-screen">
-        <LoaderCircle className="spin" size={28} />
-        <p>{t.loading}</p>
-      </main>
+      <>
+        <OfflineBanner locale={locale} />
+        <main className="loading-screen">
+          <LoaderCircle className="spin" size={28} />
+          <p>{t.loading}</p>
+        </main>
+      </>
     )
   }
 
   if (billId && user) {
     return (
-      <Workspace
-        billId={billId}
-        user={user}
-        locale={locale}
-        setLocale={setLocale}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onBack={goHome}
-      />
+      <>
+        <OfflineBanner locale={locale} />
+        <Workspace
+          billId={billId}
+          user={user}
+          locale={locale}
+          setLocale={setLocale}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onBack={goHome}
+        />
+      </>
     )
   }
 
@@ -138,15 +148,18 @@ export default function App() {
       : null
 
   return (
-    <Landing
-      locale={locale}
-      setLocale={setLocale}
-      theme={theme}
-      onToggleTheme={toggleTheme}
-      user={user}
-      notice={missingInviteNotice}
-      onCreated={openBill}
-      onOpenBill={openBill}
-    />
+    <>
+      <OfflineBanner locale={locale} />
+      <Landing
+        locale={locale}
+        setLocale={setLocale}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        user={user}
+        notice={missingInviteNotice}
+        onCreated={openBill}
+        onOpenBill={openBill}
+      />
+    </>
   )
 }
