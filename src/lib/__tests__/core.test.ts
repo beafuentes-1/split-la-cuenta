@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CURRENCIES, CURRENCY_CODES } from '../currencies'
 import { extractErrorMessage, getDishCategory, readableError } from '../dishes'
 import { formatMoney, fromCents, quantityLabel, toCents } from '../money'
+import { detectRegion, getRegionProfile, regionForCurrency } from '../regions'
 import { computeEvenShares } from '../split'
 import type { BillData } from '../types'
 import { buildWhatsAppSummary } from '../whatsapp'
@@ -157,5 +158,33 @@ describe('WhatsApp summary formatting', () => {
     expect(en).toContain('Bea: *$11.00* [Paid]')
     expect(en).toContain('Reconciled with Split la Cuenta')
     expect(emojiRe.test(en)).toBe(false)
+  })
+})
+
+describe('country detection and regional profiles', () => {
+  it('detects country from IANA timezone across Central America, LATAM, US, and Europe', () => {
+    expect(detectRegion('America/El_Salvador', [])).toBe('SV')
+    expect(detectRegion('America/Guatemala', [])).toBe('GT')
+    expect(detectRegion('America/Costa_Rica', [])).toBe('CR')
+    expect(detectRegion('America/Bogota', [])).toBe('CO')
+    expect(detectRegion('America/Mexico_City', [])).toBe('MX')
+    expect(detectRegion('America/Argentina/Cordoba', [])).toBe('AR')
+    expect(detectRegion('Europe/Madrid', [])).toBe('EU')
+    expect(detectRegion('America/Los_Angeles', [])).toBe('US')
+  })
+
+  it('falls back to browser locale subtags and defaults cleanly to SV', () => {
+    expect(detectRegion('UTC', ['es-CR'])).toBe('CR')
+    expect(detectRegion('UTC', ['es-GT'])).toBe('GT')
+    expect(detectRegion('UTC', ['es-CO'])).toBe('CO')
+    expect(detectRegion('UTC', ['fr'])).toBe('SV')
+  })
+
+  it('maps currencies and profiles to local currency and examples', () => {
+    expect(getRegionProfile('GT').currency).toBe('GTQ')
+    expect(getRegionProfile('CR').paymentNotePlaceholderEs).toContain('SINPE')
+    expect(getRegionProfile('CO').paymentNotePlaceholderEs).toContain('Nequi')
+    expect(regionForCurrency('GTQ', 'SV')).toBe('GT')
+    expect(regionForCurrency('USD', 'PA')).toBe('PA')
   })
 })

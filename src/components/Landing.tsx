@@ -19,6 +19,12 @@ import { CURRENCIES } from '../lib/currencies'
 import { readableError } from '../lib/dishes'
 import { text } from '../lib/i18n'
 import { formatMoney } from '../lib/money'
+import {
+  getRegionProfile,
+  REGION_PROFILES,
+  type RegionCode,
+  regionForCurrency,
+} from '../lib/regions'
 import { ensureAnonymousUser, isSupabaseConfigured, requireSupabase, supabase } from '../lib/supabase'
 import type { Group, GroupAnalyticsRow, Locale, RecentBill, Theme, Toast } from '../lib/types'
 import { Brand, InfoCard, LanguageToggle, ThemeToggle, ToastMessage } from './Chrome'
@@ -27,6 +33,9 @@ import { DishIcon } from './Icons'
 export function Landing({
   locale,
   setLocale,
+  region,
+  detectedRegion,
+  setRegion,
   theme,
   onToggleTheme,
   user,
@@ -36,6 +45,9 @@ export function Landing({
 }: {
   locale: Locale
   setLocale: (value: Locale) => void
+  region: RegionCode
+  detectedRegion: RegionCode
+  setRegion: (value: RegionCode) => void
   theme: Theme
   onToggleTheme: () => void
   user: User | null
@@ -45,9 +57,10 @@ export function Landing({
 }) {
   const t = text(locale)
   const moneyLocale = locale === 'es' ? 'es-US' : 'en-US'
+  const profile = getRegionProfile(region)
   const [restaurant, setRestaurant] = useState('')
   const [name, setName] = useState('')
-  const [currency, setCurrency] = useState('USD')
+  const [currency, setCurrency] = useState(() => profile.currency)
   const [selectedGroupId, setSelectedGroupId] = useState<string>('none')
   const [newGroupName, setNewGroupName] = useState('')
   const [saving, setSaving] = useState(false)
@@ -93,6 +106,16 @@ export function Landing({
     if (bill.group_id && !groupCurrency.has(bill.group_id)) {
       groupCurrency.set(bill.group_id, bill.currency)
     }
+  }
+
+  function handleRegionChange(nextRegion: RegionCode) {
+    setRegion(nextRegion)
+    setCurrency(getRegionProfile(nextRegion).currency)
+  }
+
+  function handleCurrencyChange(nextCurrency: string) {
+    setCurrency(nextCurrency)
+    setRegion(regionForCurrency(nextCurrency, detectedRegion))
   }
 
   async function deleteRecentBill(bill: RecentBill) {
@@ -244,50 +267,44 @@ export function Landing({
             </span>
           </div>
 
-          <div className="hero-ticket" aria-hidden="true">
+          <div className="hero-ticket">
             <div className="hero-ticket-head">
-              <span>{locale === 'es' ? 'MESA 04 · LOS PLANES' : 'TABLE 04 · LOS PLANES'}</span>
+              <div className="hero-ticket-location">
+                <span>{locale === 'es' ? 'MESA 04 ·' : 'TABLE 04 ·'}</span>
+                <select
+                  className="region-inline-select"
+                  value={region}
+                  onChange={(e) => handleRegionChange(e.target.value as RegionCode)}
+                  aria-label={locale === 'es' ? 'País de ejemplos y moneda' : 'Country for examples and currency'}
+                >
+                  {Object.values(REGION_PROFILES).map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {locale === 'es' ? item.labelEs : item.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <span className="hero-ticket-stamp">
                 <Check size={11} /> {locale === 'es' ? 'Cuadrada' : 'Balanced'}
               </span>
             </div>
             <div className="hero-ticket-lines">
-              <div className="hero-ticket-line">
-                <div className="hero-ticket-item">
-                  <span className="hero-ticket-icon dish-badge pupusa">
-                    <DishIcon category="pupusa" size={16} />
-                  </span>
-                  <div>
-                    <strong>Pupusas revueltas ×4</strong>
-                    <span>Bea · Carlos</span>
+              {profile.ticketItems.map((item) => (
+                <div className="hero-ticket-line" key={item.nameEs}>
+                  <div className="hero-ticket-item">
+                    <span className={`hero-ticket-icon dish-badge ${item.category}`}>
+                      <DishIcon category={item.category} size={16} />
+                    </span>
+                    <div>
+                      <strong>{locale === 'es' ? item.nameEs : item.nameEn}</strong>
+                      <span>{locale === 'es' ? item.metaEs : item.metaEn}</span>
+                    </div>
                   </div>
-                </div>
-                <span className="hero-ticket-price">$6.00</span>
-              </div>
-              <div className="hero-ticket-line">
-                <div className="hero-ticket-item">
-                  <span className="hero-ticket-icon dish-badge platter">
-                    <DishIcon category="platter" size={16} />
+                  <span className="hero-ticket-price">
+                    {formatMoney(item.priceCents, profile.currency, moneyLocale)}
                   </span>
-                  <div>
-                    <strong>{locale === 'es' ? 'Yuca frita con chicharrón' : 'Fried yuca & chicharrón'}</strong>
-                    <span>{locale === 'es' ? 'Compartido · ½ + ½' : 'Shared · ½ + ½'}</span>
-                  </div>
                 </div>
-                <span className="hero-ticket-price">$8.50</span>
-              </div>
-              <div className="hero-ticket-line">
-                <div className="hero-ticket-item">
-                  <span className="hero-ticket-icon dish-badge fresco">
-                    <DishIcon category="fresco" size={16} />
-                  </span>
-                  <div>
-                    <strong>Horchata de morro</strong>
-                    <span>Sofía</span>
-                  </div>
-                </div>
-                <span className="hero-ticket-price">$3.50</span>
-              </div>
+              ))}
             </div>
             <div className="hero-ticket-foot">
               <span>{locale === 'es' ? '0¢ de diferencia' : '0¢ difference'}</span>
@@ -456,7 +473,7 @@ export function Landing({
               <input
                 value={restaurant}
                 onChange={(e) => setRestaurant(e.target.value)}
-                placeholder={t.restaurantPlaceholder}
+                placeholder={locale === 'es' ? profile.restaurantPlaceholderEs : profile.restaurantPlaceholderEn}
                 maxLength={100}
               />
             </label>
@@ -473,7 +490,7 @@ export function Landing({
             <div className="form-pair">
               <label>
                 {t.currency}
-                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                <select value={currency} onChange={(e) => handleCurrencyChange(e.target.value)}>
                   {CURRENCIES.map((item) => (
                     <option key={item.code} value={item.code}>
                       {item.code} ({item.symbol}) — {locale === 'es' ? item.nameEs : item.nameEn}
@@ -500,7 +517,7 @@ export function Landing({
                   <input
                     value={newGroupName}
                     onChange={(e) => setNewGroupName(e.target.value)}
-                    placeholder={t.groupPlaceholder}
+                    placeholder={locale === 'es' ? profile.groupPlaceholderEs : profile.groupPlaceholderEn}
                     maxLength={80}
                   />
                 </label>
@@ -512,7 +529,7 @@ export function Landing({
                 <input
                   value={newGroupName}
                   onChange={(e) => setNewGroupName(e.target.value)}
-                  placeholder={t.groupPlaceholder}
+                  placeholder={locale === 'es' ? profile.groupPlaceholderEs : profile.groupPlaceholderEn}
                   maxLength={80}
                 />
               </label>

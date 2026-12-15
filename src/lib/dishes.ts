@@ -22,19 +22,19 @@ export function getDishCategory(name: string): DishCategory {
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
-  if (/(pupusa|revuelta|loroco|frijol con queso|queso con loroco|ayote|chicharron con queso|jalapeno con queso)/.test(n)) {
+  if (/(pupusa|revuelta|loroco|frijol con queso|queso con loroco|ayote|chicharron con queso|jalapeno con queso|baleada|arepa|gordita)/.test(n)) {
     return 'pupusa'
   }
-  if (/(yuca|chicharron|pepesca|pescadita|merienda|casamiento|tipico|desayuno|entrada|guacamole|nachos|totopos|papas|fries|platano|platanos|hummus|bruschetta)/.test(n)) {
+  if (/(yuca|chicharron|pepesca|pescadita|merienda|casamiento|tipico|desayuno|entrada|guacamole|nachos|totopos|papas|fries|patatas|bravas|platano|platanos|patacones|tostones|casado|vigoron|bandeja paisa|mofongo|causa|croquetas|pastel de choclo|hummus|bruschetta)/.test(n)) {
     return 'platter'
   }
-  if (/(tamal|tamales|rigua|pastelito|empanada|nuegado|elote loco|taco|burrito|enchilada|flauta)/.test(n)) {
+  if (/(tamal|tamales|nacatamal|chuchito|rigua|pastelito|empanada|nuegado|elote loco|taco|burrito|enchilada|flauta)/.test(n)) {
     return 'tamal'
   }
-  if (/(coctel de concha|conchas|curiles|ceviche|camaron|shrimp|mariscada|marisco|pulpo|pescado|salmon|sushi|roll|sashimi|nigiri|maki)/.test(n)) {
+  if (/(coctel de concha|conchas|curiles|ceviche|camaron|shrimp|mariscada|marisco|pulpo|pescado|corvina|salmon|sushi|roll|sashimi|nigiri|maki)/.test(n)) {
     return 'seafood'
   }
-  if (/(sopa|ramen|pho|caldo|consome|crema|gallina india|pata)/.test(n)) {
+  if (/(sopa|ramen|pho|caldo|consome|crema|gallina india|pata|pepian|jocon|kakik)/.test(n)) {
     return 'soup'
   }
   if (/(ensalada|salad|caesar|cesar|poke|bowl)/.test(n)) {
@@ -43,19 +43,19 @@ export function getDishCategory(name: string): DishCategory {
   if (/(vino|wine|malbec|cabernet|merlot|prosecco|champagne|sangria|tinto|rosado|margarita|mojito|spritz|negroni|coctel|cocktail|gin|ron|martini|pina colada)/.test(n)) {
     return 'wine'
   }
-  if (/(cerveza|beer|pilsener|suprema|golden|cadejo|ipa|lager|michelada|stout|pinta)/.test(n)) {
+  if (/(cerveza|beer|pilsener|suprema|golden|cadejo|gallo|imperial|club colombia|aguila|cristal|quilmes|ipa|lager|michelada|stout|pinta)/.test(n)) {
     return 'beer'
   }
-  if (/(cafe|coffee|espresso|latte|cappuccino|capuchino|americano|cortado|atol|shuco|chocolate caliente|matcha|te\b|tea\b)/.test(n)) {
+  if (/(cafe|coffee|espresso|latte|cappuccino|capuchino|americano|cortado|atol|shuco|cacao|chocolate caliente|matcha|te\b|tea\b)/.test(n)) {
     return 'coffee'
   }
-  if (/(horchata|morro|cebada|tamarindo|chan|kolashanpan|kola shanpan|fresco|limonada|jugo|juice|refresco|soda|agua|coca|cola|licuado|minuta)/.test(n)) {
+  if (/(horchata|morro|cebada|tamarindo|jamaica|chan|cas\b|chicha|chicheme|morir sonando|mote con huesillo|kolashanpan|kola shanpan|fresco|limonada|jugo|juice|refresco|soda|agua|coca|cola|licuado|minuta)/.test(n)) {
     return 'fresco'
   }
-  if (/(quesadilla|semita|postre|flan|pastel|cake|helado|ice cream|churro|tiramisu|brownie|cheesecake|tres leches|gelato|poleada|budin|torreja|arroz en leche)/.test(n)) {
+  if (/(quesadilla|semita|postre|flan|pastel|cake|helado|ice cream|churro|tiramisu|brownie|cheesecake|tres leches|gelato|poleada|budin|torreja|arroz en leche|alfajor)/.test(n)) {
     return 'dessert'
   }
-  if (/(carne|steak|ribeye|churrasco|asada|filete|pollo|chicken|costilla|pizza|pasta|spaghetti|burger|hamburguesa|pan con pollo|panes con pollo)/.test(n)) {
+  if (/(carne|steak|ribeye|churrasco|asada|asado|provoleta|filete|pollo|chicken|costilla|pizza|flatbread|pasta|spaghetti|burger|hamburguesa|pan con pollo|panes con pollo)/.test(n)) {
     return 'grill'
   }
   return 'default'

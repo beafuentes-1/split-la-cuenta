@@ -13,6 +13,7 @@ import {
 import { EPS, getDishCategory, readableError } from '../lib/dishes'
 import { text } from '../lib/i18n'
 import { formatMoney, fromCents, quantityLabel, toCents } from '../lib/money'
+import { getRegionProfile, type RegionCode } from '../lib/regions'
 import { requireSupabase } from '../lib/supabase'
 import type { BillData, BillItem, Locale, Participant, ReceiptMemoryEntry } from '../lib/types'
 import { DishIcon } from './Icons'
@@ -24,6 +25,7 @@ export function ItemsPanel({
   setActiveParticipantId,
   isHost,
   locale,
+  region,
   memoryOptIn,
   memoryItems,
   onToggleMemoryOptIn,
@@ -39,6 +41,7 @@ export function ItemsPanel({
   setActiveParticipantId: (id: string) => void
   isHost: boolean
   locale: Locale
+  region: RegionCode
   memoryOptIn: boolean
   memoryItems: ReceiptMemoryEntry[]
   onToggleMemoryOptIn: (next: boolean) => Promise<void>
@@ -50,6 +53,7 @@ export function ItemsPanel({
 }) {
   const t = text(locale)
   const moneyLocale = locale === 'es' ? 'es-US' : 'en-US'
+  const regionProfile = getRegionProfile(region)
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState({ name: '', quantity: '1', price: '' })
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -510,7 +514,9 @@ export function ItemsPanel({
                 required
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                placeholder={locale === 'es' ? 'Ej. Pupusa revuelta' : 'e.g. Pupusa revuelta'}
+                placeholder={
+                  locale === 'es' ? regionProfile.itemPlaceholderEs : regionProfile.itemPlaceholderEn
+                }
               />
             </label>
             <label>

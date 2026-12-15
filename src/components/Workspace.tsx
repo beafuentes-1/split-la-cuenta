@@ -14,6 +14,7 @@ import { EPS, readableError } from '../lib/dishes'
 import { text } from '../lib/i18n'
 import { prepareReceiptImage } from '../lib/image'
 import { formatMoney } from '../lib/money'
+import { type RegionCode, regionForCurrency } from '../lib/regions'
 import { computeEvenShares } from '../lib/split'
 import { requireSupabase, supabase } from '../lib/supabase'
 import type {
@@ -41,6 +42,7 @@ export function Workspace({
   user,
   locale,
   setLocale,
+  region,
   theme,
   onToggleTheme,
   onBack,
@@ -49,6 +51,7 @@ export function Workspace({
   user: User
   locale: Locale
   setLocale: (value: Locale) => void
+  region: RegionCode
   theme: Theme
   onToggleTheme: () => void
   onBack: () => void
@@ -538,6 +541,7 @@ export function Workspace({
 
   const currentParticipant = data.participants.find((person) => person.user_id === user.id)
   const isHost = data.bill.host_id === user.id
+  const billRegion = regionForCurrency(data.bill.currency, region)
 
   return (
     <main className="workspace-shell">
@@ -653,6 +657,7 @@ export function Workspace({
             setActiveParticipantId={setActiveParticipantId}
             isHost={isHost}
             locale={locale}
+            region={billRegion}
             memoryOptIn={memoryOptIn}
             memoryItems={memoryItems}
             onToggleMemoryOptIn={toggleMemoryOptIn}
@@ -686,6 +691,7 @@ export function Workspace({
             <AdjustmentsCard
               bill={data.bill}
               locale={locale}
+              region={billRegion}
               onSaved={load}
               onDeleted={onBack}
               onError={(message) => setToast({ tone: 'error', message })}

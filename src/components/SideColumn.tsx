@@ -13,6 +13,7 @@ import {
 import { readableError, relativeTime } from '../lib/dishes'
 import { text } from '../lib/i18n'
 import { formatMoney, fromCents, quantityLabel, toCents } from '../lib/money'
+import { getRegionProfile, type RegionCode } from '../lib/regions'
 import { requireSupabase } from '../lib/supabase'
 import type { ActivityEvent, Bill, BillSummary, Locale } from '../lib/types'
 
@@ -132,17 +133,20 @@ function billToAdjustmentForm(bill: Bill) {
 export function AdjustmentsCard({
   bill,
   locale,
+  region,
   onSaved,
   onDeleted,
   onError,
 }: {
   bill: Bill
   locale: Locale
+  region: RegionCode
   onSaved: () => Promise<void>
   onDeleted: () => void
   onError: (message: string) => void
 }) {
   const t = text(locale)
+  const regionProfile = getRegionProfile(region)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(() => billToAdjustmentForm(bill))
 
@@ -241,7 +245,11 @@ export function AdjustmentsCard({
             <input
               maxLength={100}
               value={form.restaurant}
-              placeholder={t.restaurantPlaceholder}
+              placeholder={
+                locale === 'es'
+                  ? regionProfile.restaurantPlaceholderEs
+                  : regionProfile.restaurantPlaceholderEn
+              }
               onChange={(e) => setForm({ ...form, restaurant: e.target.value })}
             />
           </label>
@@ -295,7 +303,11 @@ export function AdjustmentsCard({
             <input
               maxLength={160}
               value={form.paymentNote}
-              placeholder={t.paymentNotePlaceholder}
+              placeholder={
+                locale === 'es'
+                  ? regionProfile.paymentNotePlaceholderEs
+                  : regionProfile.paymentNotePlaceholderEn
+              }
               onChange={(e) => setForm({ ...form, paymentNote: e.target.value })}
             />
           </label>

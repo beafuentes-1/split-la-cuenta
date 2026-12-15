@@ -7,6 +7,7 @@ import { Landing } from './components/Landing'
 import { OfflineBanner } from './components/OfflineBanner'
 import { Workspace } from './components/Workspace'
 import { text } from './lib/i18n'
+import { defaultLocaleForRegion, detectRegion, type RegionCode } from './lib/regions'
 import { supabase } from './lib/supabase'
 import type { Locale, Theme } from './lib/types'
 
@@ -44,7 +45,9 @@ function setUrlBill(billId: string | null) {
 }
 
 export default function App() {
-  const [locale, setLocale] = useState<Locale>('es')
+  const [detectedRegion] = useState<RegionCode>(() => detectRegion())
+  const [region, setRegion] = useState<RegionCode>(detectedRegion)
+  const [locale, setLocale] = useState<Locale>(() => defaultLocaleForRegion(detectedRegion))
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [user, setUser] = useState<User | null>(null)
   const [authReady, setAuthReady] = useState(!supabase)
@@ -132,6 +135,7 @@ export default function App() {
           user={user}
           locale={locale}
           setLocale={setLocale}
+          region={region}
           theme={theme}
           onToggleTheme={toggleTheme}
           onBack={goHome}
@@ -153,6 +157,9 @@ export default function App() {
       <Landing
         locale={locale}
         setLocale={setLocale}
+        region={region}
+        detectedRegion={detectedRegion}
+        setRegion={setRegion}
         theme={theme}
         onToggleTheme={toggleTheme}
         user={user}
