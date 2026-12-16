@@ -10,7 +10,7 @@ import {
   LoaderCircle,
   ScanLine,
 } from 'lucide-react'
-import { EPS, readableError } from '../lib/dishes'
+import { EPS, readableError, resolveFunctionError } from '../lib/dishes'
 import { text } from '../lib/i18n'
 import { prepareReceiptImage } from '../lib/image'
 import { formatMoney } from '../lib/money'
@@ -423,7 +423,7 @@ export function Workspace({
       const { data: response, error } = await client.functions.invoke('parse-receipt', {
         body: { billId, storagePath: path },
       })
-      if (error) throw error
+      if (error) throw await resolveFunctionError(error)
       if (response?.error) throw new Error(String(response.error))
 
       setExtraction({ ...(response?.extraction ?? response), receipt_path: path } as ReceiptExtraction)

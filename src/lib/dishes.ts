@@ -69,6 +69,23 @@ export function extractErrorMessage(error: unknown): string {
   return ''
 }
 
+export async function resolveFunctionError(error: unknown): Promise<unknown> {
+  if (typeof error === 'object' && error !== null && 'context' in error) {
+    const context = (error as { context?: unknown }).context
+    if (context instanceof Response) {
+      try {
+        const body = (await context.clone().json()) as { error?: unknown; message?: unknown }
+        const detail = typeof body?.error === 'string' ? body.error : typeof body?.message === 'string' ? body.message : ''
+        if (detail) return new Error(`${detail} (HTTP ${context.status})`)
+        return new Error(`HTTP ${context.status}`)
+      } catch {
+        return new Error(`HTTP ${context.status}`)
+      }
+    }
+  }
+  return error
+}
+
 export function readableError(error: unknown, locale: Locale): string {
   const message = extractErrorMessage(error)
   if (/captcha|turnstile/i.test(message)) {
@@ -88,8 +105,13 @@ export function readableError(error: unknown, locale: Locale): string {
   }
   if (/ai receipt service is not configured|dining assistant is not configured|503/i.test(message)) {
     return locale === 'es'
-      ? 'El servicio AI aún no está configurado en Supabase (falta OPENAI_API_KEY).'
-      : 'AI service is not configured in Supabase yet (missing OPENAI_API_KEY).'
+      ? 'El servicio AI aún no está configurado en Supabase (falta OPENAI_API_KEY en Edge Functions → Secrets).'
+      : 'AI service is not configured in Supabase yet (missing OPENAI_API_KEY in Edge Functions → Secrets).'
+  }
+  if (/receipt ai could not read|502/i.test(message)) {
+    return locale === 'es'
+      ? 'La AI no pudo leer esta foto del recibo. Intenta con una foto más nítida y bien iluminada.'
+      : 'AI could not read this receipt photo. Try a clearer, well-lit photo.'
   }
   if (/not configured|no está configurado/i.test(message)) {
     return locale === 'es'

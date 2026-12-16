@@ -10,7 +10,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { readableError, relativeTime } from '../lib/dishes'
+import { readableError, relativeTime, resolveFunctionError } from '../lib/dishes'
 import { text } from '../lib/i18n'
 import { formatMoney, fromCents, quantityLabel, toCents } from '../lib/money'
 import { getRegionProfile, type RegionCode } from '../lib/regions'
@@ -377,7 +377,7 @@ export function AssistantCard({ billId, locale }: { billId: string; locale: Loca
       const { data, error } = await requireSupabase().functions.invoke('dining-assistant', {
         body: { billId, question: clean, locale },
       })
-      if (error) throw error
+      if (error) throw await resolveFunctionError(error)
       setMessages((all) => [...all, { role: 'assistant', text: data?.answer ?? '—' }])
     } catch (cause) {
       const fallback = readableError(cause, locale)

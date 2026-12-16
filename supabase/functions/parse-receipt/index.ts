@@ -103,24 +103,23 @@ const schema = {
       type: 'string',
       enum: ['USD', 'GTQ', 'CRC', 'HNL', 'NIO', 'COP', 'MXN', 'DOP', 'PEN', 'CLP', 'ARS', 'EUR'],
     },
-    subtotal_cents: { type: 'integer', minimum: 0 },
-    tax_cents: { type: 'integer', minimum: 0 },
-    service_charge_cents: { type: 'integer', minimum: 0 },
-    discount_cents: { type: 'integer', minimum: 0 },
-    tip_cents: { type: 'integer', minimum: 0 },
-    total_cents: { type: 'integer', minimum: 0 },
-    confidence_note: { type: 'string', maxLength: 240 },
+    subtotal_cents: { type: 'integer' },
+    tax_cents: { type: 'integer' },
+    service_charge_cents: { type: 'integer' },
+    discount_cents: { type: 'integer' },
+    tip_cents: { type: 'integer' },
+    total_cents: { type: 'integer' },
+    confidence_note: { type: 'string' },
     items: {
       type: 'array',
-      maxItems: 80,
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['name', 'quantity', 'line_total_cents'],
         properties: {
-          name: { type: 'string', minLength: 1, maxLength: 160 },
-          quantity: { type: 'number', exclusiveMinimum: 0 },
-          line_total_cents: { type: 'integer', minimum: 0 },
+          name: { type: 'string' },
+          quantity: { type: 'number' },
+          line_total_cents: { type: 'integer' },
         },
       },
     },
@@ -144,7 +143,12 @@ Deno.serve(async (request) => {
     const url = Deno.env.get('SUPABASE_URL')!
     const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY')!
     const serviceRole = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const openaiKey = Deno.env.get('OPENAI_API_KEY')
+    const openaiKey = (
+      Deno.env.get('OPENAI_API_KEY') ??
+      Deno.env.get('OPEN_AI_API_KEY') ??
+      Deno.env.get('OPENAI_KEY') ??
+      ''
+    ).trim()
     if (!openaiKey) return error('AI receipt service is not configured', 503)
 
     const userClient = createClient(url, anonKey, { global: { headers: { Authorization: authorization } } })
@@ -221,12 +225,27 @@ Deno.serve(async (request) => {
     }
 
     const parsed = JSON.parse(responseText(await aiResponse.json())) as ReceiptExtraction
+    const nonNegInt = (value: unknown) => Math.max(0, Math.round(Number(value) || 0))
     const clean: ReceiptExtraction = {
-      ...parsed,
+      restaurant_name: typeof parsed.restaurant_name === 'string' && parsed.restaurant_name.trim()
+        ? parsed.restaurant_name.trim().slice(0, 120)
+        : null,
       currency: parsed.currency || bill.currency,
-      items: parsed.items.filter(
-        (item) => item.name.trim() && Number.isFinite(item.quantity) && item.quantity > 0 && Number.isInteger(item.line_total_cents),
-      ),
+      subtotal_cents: nonNegInt(parsed.subtotal_cents),
+      tax_cents: nonNegInt(parsed.tax_cents),
+      service_charge_cents: nonNegInt(parsed.service_charge_cents),
+      discount_cents: nonNegInt(parsed.discount_cents),
+      tip_cents: nonNegInt(parsed.tip_cents),
+      total_cents: nonNegInt(parsed.total_cents),
+      confidence_note: String(parsed.confidence_note ?? '').trim().slice(0, 240),
+      items: (Array.isArray(parsed.items) ? parsed.items : [])
+        .slice(0, 80)
+        .map((item) => ({
+          name: String(item.name ?? '').trim().slice(0, 160),
+          quantity: Number(item.quantity),
+          line_total_cents: nonNegInt(item.line_total_cents),
+        }))
+        .filter((item) => item.name.length > 0 && Number.isFinite(item.quantity) && item.quantity > 0),
     }
 
     const { error: saveError } = await admin.from('receipt_extractions').insert({
