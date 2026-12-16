@@ -158,6 +158,9 @@ button:disabled {
 .landing-shell,
 .join-shell,
 .workspace-shell {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   min-height: 100svh;
   color: var(--ink);
   background-color: var(--canvas);
@@ -1090,6 +1093,12 @@ select:focus {
 .side-column {
   display: grid;
   gap: 20px;
+  min-width: 0;
+}
+
+.main-column > *,
+.side-column > * {
+  min-width: 0;
 }
 
 .receipt-action-card {
@@ -2851,8 +2860,91 @@ select:focus {
 }
 
 .turnstile-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   min-height: 65px;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Mobile viewport stability: prevent iOS Safari/Chrome auto-zoom on focus (<16px) & horizontal overflow */
+@media (max-width: 850px), (pointer: coarse) {
+  input,
+  select,
+  textarea,
+  .add-item-form input,
+  .adjustment-form input,
+  .adjustment-form select,
+  .assistant-card form input,
+  .receipt-money-grid input,
+  .review-item input,
+  .edit-item-inline input,
+  .offline-guest-form input,
+  .save-history-row input,
+  .acting-as-select select,
+  .region-inline-select {
+    font-size: 16px;
+  }
+
+  .hero-ticket {
+    transform: none;
+  }
+
+  .hero-ticket-head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .region-inline-select {
+    max-width: 100%;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+}
+
+@media (max-width: 620px) {
+  .form-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-title {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .workspace-title > div {
+    min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  .workspace-title h1 {
+    overflow-wrap: anywhere;
+  }
+
+  .panel-heading {
+    flex-wrap: wrap;
+  }
+
+  .person-row {
+    flex-wrap: wrap;
+  }
+
+  .person-name {
+    min-width: 0;
+  }
+
+  .review-item {
+    grid-template-columns: 1fr 1fr 34px;
+    gap: 7px;
+  }
+
+  .review-item input:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .review-item button {
+    min-height: 36px;
+  }
 }
