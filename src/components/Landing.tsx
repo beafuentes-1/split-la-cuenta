@@ -62,6 +62,7 @@ export function Landing({
   const [restaurant, setRestaurant] = useState('')
   const [name, setName] = useState('')
   const [currency, setCurrency] = useState(() => profile.currency)
+  const [startMode, setStartMode] = useState<'receipt' | 'live'>('receipt')
   const [selectedGroupId, setSelectedGroupId] = useState<string>('none')
   const [newGroupName, setNewGroupName] = useState('')
   const [saving, setSaving] = useState(false)
@@ -215,6 +216,10 @@ export function Landing({
           restaurant_normalized: restaurant.trim().toLowerCase() || null,
           currency,
           status: 'draft',
+          allow_guest_items: true,
+          auto_estimate_rates: startMode === 'live',
+          estimated_tax_rate: 0,
+          estimated_tip_rate: 10,
         })
         .select('id')
         .single()
@@ -485,6 +490,33 @@ export function Landing({
             </div>
           )}
           {notice && <ToastMessage toast={{ tone: 'error', message: notice }} />}
+          <div className="mode-toggle" role="tablist" aria-label={locale === 'es' ? 'Tipo de mesa' : 'Table mode'}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={startMode === 'receipt'}
+              className={startMode === 'receipt' ? 'active' : ''}
+              onClick={() => setStartMode('receipt')}
+            >
+              {locale === 'es' ? 'Dividir recibo' : 'Split receipt'}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={startMode === 'live'}
+              className={startMode === 'live' ? 'active' : ''}
+              onClick={() => setStartMode('live')}
+            >
+              {locale === 'es' ? 'Mesa en curso' : 'Live table'}
+            </button>
+          </div>
+          {startMode === 'live' && (
+            <p className="mode-toggle-hint">
+              {locale === 'es'
+                ? 'Ideal mientras ordenan: todos pueden agregar sus platos, estimar propina en vivo y probar postres antes de pedir.'
+                : 'Great while ordering: everyone adds their dishes, estimates tip live, and previews desserts before ordering.'}
+            </p>
+          )}
           <form className="create-form" onSubmit={create}>
             <label>
               {t.restaurant}

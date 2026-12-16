@@ -19,6 +19,10 @@ export type Bill = {
   tip_cents: number
   total_cents: number
   tip_allocation_method: 'proportional' | 'equal'
+  allow_guest_items: boolean
+  auto_estimate_rates: boolean
+  estimated_tax_rate: number
+  estimated_tip_rate: number
   created_at: string
 }
 
@@ -57,6 +61,7 @@ export type BillItem = {
   quantity: number
   line_total_cents: number
   position: number
+  added_by_user_id?: string | null
 }
 
 export type Claim = {

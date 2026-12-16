@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CURRENCIES, CURRENCY_CODES } from '../currencies'
 import { extractErrorMessage, getDishCategory, readableError } from '../dishes'
+import { computeBudgetStatus, estimateWhatIf } from '../estimator'
 import { formatMoney, fromCents, quantityLabel, toCents } from '../money'
 import { detectRegion, getRegionProfile, regionForCurrency } from '../regions'
 import { computeEvenShares } from '../split'
@@ -106,6 +107,10 @@ describe('WhatsApp summary formatting', () => {
       tip_cents: 180,
       total_cents: 1980,
       tip_allocation_method: 'proportional',
+      allow_guest_items: true,
+      auto_estimate_rates: false,
+      estimated_tax_rate: 0,
+      estimated_tip_rate: 10,
       created_at: '2026-12-11T18:00:00Z',
     },
     items: [],
@@ -188,5 +193,68 @@ describe('country detection and regional profiles', () => {
     expect(getRegionProfile('CO').paymentNotePlaceholderEs).toContain('Nequi')
     expect(regionForCurrency('GTQ', 'SV')).toBe('GT')
     expect(regionForCurrency('USD', 'PA')).toBe('PA')
+  })
+})
+
+describe('live table estimator and personal budget', () => {
+  it('estimates shared dessert or dish cost with live percentage tax and tip rates', () => {
+    const result = estimateWhatIf({
+      itemPriceCents: 900,
+      splitCount: 3,
+      currentPersonTotalCents: 1450,
+      participantCount: 4,
+      bill: {
+        subtotal_cents: 3000,
+        tax_cents: 0,
+        service_charge_cents: 0,
+        tip_cents: 300,
+        tip_allocation_method: 'proportional',
+        auto_estimate_rates: true,
+        estimated_tax_rate: 13,
+        estimated_tip_rate: 10,
+      },
+    })
+    expect(result.baseShareCents).toBe(300)
+    expect(result.extraTaxCents).toBe(39)
+    expect(result.extraTipCents).toBe(30)
+    expect(result.totalDeltaCents).toBe(369)
+    expect(result.projectedPersonTotalCents).toBe(1819)
+    expect(result.effectiveTaxPercent).toBe(13)
+    expect(result.effectiveTipPercent).toBe(10)
+  })
+
+  it('infers effective rates from existing bill totals when auto_estimate_rates is off', () => {
+    const result = estimateWhatIf({
+      itemPriceCents: 2000,
+      splitCount: 2,
+      currentPersonTotalCents: 1100,
+      participantCount: 2,
+      bill: {
+        subtotal_cents: 2000,
+        tax_cents: 0,
+        service_charge_cents: 0,
+        tip_cents: 200,
+        tip_allocation_method: 'proportional',
+        auto_estimate_rates: false,
+        estimated_tax_rate: 0,
+        estimated_tip_rate: 10,
+      },
+    })
+    expect(result.baseShareCents).toBe(1000)
+    expect(result.extraTipCents).toBe(100)
+    expect(result.projectedPersonTotalCents).toBe(2200)
+  })
+
+  it('classifies personal budget status cleanly for current and projected spend', () => {
+    const ok = computeBudgetStatus(1200, 2000, 300)
+    expect(ok.remainingCents).toBe(800)
+    expect(ok.projectedRemainingCents).toBe(500)
+    expect(ok.state).toBe('ok')
+    expect(ok.projectedState).toBe('ok')
+
+    const over = computeBudgetStatus(1750, 2000, 400)
+    expect(over.state).toBe('tight')
+    expect(over.projectedState).toBe('over')
+    expect(over.projectedRemainingCents).toBe(-150)
   })
 })

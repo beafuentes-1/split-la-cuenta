@@ -20,6 +20,7 @@ import { DishIcon } from './Icons'
 
 export function ItemsPanel({
   data,
+  currentUserId,
   currentParticipant,
   activeParticipantId,
   setActiveParticipantId,
@@ -36,6 +37,7 @@ export function ItemsPanel({
   onError,
 }: {
   data: BillData
+  currentUserId: string
   currentParticipant?: Participant
   activeParticipantId?: string
   setActiveParticipantId: (id: string) => void
@@ -54,8 +56,10 @@ export function ItemsPanel({
   const t = text(locale)
   const moneyLocale = locale === 'es' ? 'es-US' : 'en-US'
   const regionProfile = getRegionProfile(region)
+  const canAddItems = isHost || (data.bill.allow_guest_items && data.bill.status !== 'settled')
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState({ name: '', quantity: '1', price: '' })
+  const [assignMode, setAssignMode] = useState<'me' | 'everyone' | 'none'>(() => (isHost ? 'none' : 'me'))
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editDraft, setEditDraft] = useState({ name: '', quantity: '1', price: '' })
   const [splittingItemId, setSplittingItemId] = useState<string | null>(null)
@@ -85,19 +89,27 @@ export function ItemsPanel({
   }, [memoryOptIn, adding, draft.name, memoryItems])
 
   async function syncBillTotals(previousItemsTotal: number, nextItemsTotal: number) {
-    if (data.bill.subtotal_cents !== previousItemsTotal) return
+    if (!data.bill.auto_estimate_rates && data.bill.subtotal_cents !== previousItemsTotal) return
+    const nextTax = data.bill.auto_estimate_rates
+      ? Math.round((nextItemsTotal * Number(data.bill.estimated_tax_rate || 0)) / 100)
+      : data.bill.tax_cents
+    const nextTip = data.bill.auto_estimate_rates
+      ? Math.round((nextItemsTotal * Number(data.bill.estimated_tip_rate || 0)) / 100)
+      : data.bill.tip_cents
     const nextTotal = Math.max(
       0,
       nextItemsTotal +
-        data.bill.tax_cents +
+        nextTax +
         data.bill.service_charge_cents +
-        data.bill.tip_cents -
+        nextTip -
         data.bill.discount_cents,
     )
     const { error } = await requireSupabase()
       .from('bills')
       .update({
         subtotal_cents: nextItemsTotal,
+        tax_cents: nextTax,
+        tip_cents: nextTip,
         total_cents: nextTotal,
         status: nextItemsTotal > 0 ? 'open' : data.bill.status,
       })
@@ -112,20 +124,24 @@ export function ItemsPanel({
     const cents = toCents(draft.price)
     if (!cleanName || !Number.isFinite(qty) || qty <= 0 || qty > 9999) return
 
+    let claimantIds: string[] | null = null
+    if (assignMode === 'me' && actingParticipant) {
+      claimantIds = [actingParticipant.id]
+    } else if (assignMode === 'everyone' && data.participants.length > 0) {
+      claimantIds = data.participants.map((p) => p.id)
+    }
+
     try {
-      const previousItemsTotal = data.items.reduce((sum, entry) => sum + entry.line_total_cents, 0)
-      const { error } = await requireSupabase().from('bill_items').insert({
-        bill_id: data.bill.id,
-        name: cleanName,
-        normalized_name: cleanName.toLowerCase(),
-        quantity: qty,
-        line_total_cents: cents,
-        position: data.items.length,
+      const { error } = await requireSupabase().rpc('add_table_item', {
+        p_bill_id: data.bill.id,
+        p_name: cleanName,
+        p_quantity: qty,
+        p_line_total_cents: cents,
+        p_claimant_ids: claimantIds,
       })
       if (error) throw error
 
-      await syncBillTotals(previousItemsTotal, previousItemsTotal + cents)
-      if (memoryOptIn) {
+      if (isHost && memoryOptIn) {
         await onSaveMemoryItem(cleanName, Math.round(cents / qty))
       }
       setDraft({ name: '', quantity: '1', price: '' })
@@ -176,10 +192,10 @@ export function ItemsPanel({
 
   async function removeItem(item: BillItem) {
     try {
-      const previousItemsTotal = data.items.reduce((sum, entry) => sum + entry.line_total_cents, 0)
-      const { error } = await requireSupabase().from('bill_items').delete().eq('id', item.id)
+      const { error } = await requireSupabase().rpc('remove_table_item', {
+        p_item_id: item.id,
+      })
       if (error) throw error
-      await syncBillTotals(previousItemsTotal, Math.max(0, previousItemsTotal - item.line_total_cents))
       await onRefresh()
     } catch (error) {
       onError(readableError(error, locale))
@@ -244,7 +260,7 @@ export function ItemsPanel({
               </select>
             </label>
           )}
-          {isHost && (
+          {canAddItems && (
             <button type="button" className="small-button" onClick={() => setAdding(!adding)}>
               <Plus size={16} /> {t.addItem}
             </button>
@@ -259,11 +275,15 @@ export function ItemsPanel({
           <p>
             {isHost
               ? locale === 'es'
-                ? 'Sube un recibo o agrega el primer plato.'
-                : 'Upload a receipt or add the first item.'
-              : locale === 'es'
-                ? 'La persona anfitriona agregará los platos pronto.'
-                : 'The host will add items soon.'}
+                ? 'Sube un recibo o agrega el primer plato para ir estimando.'
+                : 'Upload a receipt or add the first item to start estimating.'
+              : canAddItems
+                ? locale === 'es'
+                  ? 'Agrega lo que pediste para calcular tu estimado en vivo.'
+                  : 'Add what you ordered to calculate your live estimate.'
+                : locale === 'es'
+                  ? 'La persona anfitriona agregará los platos pronto.'
+                  : 'The host will add items soon.'}
           </p>
         </div>
       )}
@@ -415,25 +435,28 @@ export function ItemsPanel({
                     </div>
                   )}
                   {isHost && (
-                    <>
-                      <button
-                        type="button"
-                        className="item-edit-button"
-                        onClick={() => startEdit(item)}
-                        aria-label={`${t.editItem}: ${item.name}`}
-                        title={t.editItem}
-                      >
-                        <Pencil size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="item-delete-button"
-                        onClick={() => void removeItem(item)}
-                        aria-label={locale === 'es' ? `Eliminar ${item.name}` : `Delete ${item.name}`}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      className="item-edit-button"
+                      onClick={() => startEdit(item)}
+                      aria-label={`${t.editItem}: ${item.name}`}
+                      title={t.editItem}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  )}
+                  {(isHost ||
+                    (item.added_by_user_id === currentUserId &&
+                      data.bill.allow_guest_items &&
+                      data.bill.status !== 'settled')) && (
+                    <button
+                      type="button"
+                      className="item-delete-button"
+                      onClick={() => void removeItem(item)}
+                      aria-label={locale === 'es' ? `Eliminar ${item.name}` : `Delete ${item.name}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   )}
                 </div>
               </article>
@@ -523,6 +546,7 @@ export function ItemsPanel({
               {t.quantity}
               <input
                 type="number"
+                inputMode="decimal"
                 min="0.001"
                 step="0.001"
                 required
@@ -534,6 +558,7 @@ export function ItemsPanel({
               {t.price}
               <input
                 type="number"
+                inputMode="decimal"
                 min="0"
                 step="0.01"
                 required
@@ -546,6 +571,37 @@ export function ItemsPanel({
               {t.save}
             </button>
           </form>
+
+          <div className="assign-mode-row">
+            <span>{locale === 'es' ? 'Asignar a:' : 'Assign to:'}</span>
+            <div className="split-picker-quick">
+              {actingParticipant && (
+                <button
+                  type="button"
+                  className={assignMode === 'me' ? 'active' : ''}
+                  onClick={() => setAssignMode('me')}
+                >
+                  {locale === 'es' ? 'Solo yo' : 'Only me'}
+                </button>
+              )}
+              {data.participants.length > 1 && (
+                <button
+                  type="button"
+                  className={assignMode === 'everyone' ? 'active' : ''}
+                  onClick={() => setAssignMode('everyone')}
+                >
+                  {locale === 'es' ? 'Toda la mesa' : 'Everyone'}
+                </button>
+              )}
+              <button
+                type="button"
+                className={assignMode === 'none' ? 'active' : ''}
+                onClick={() => setAssignMode('none')}
+              >
+                {locale === 'es' ? 'Después' : 'Later'}
+              </button>
+            </div>
+          </div>
 
           {suggestions.length > 0 && (
             <div className="memory-suggestions">

@@ -32,6 +32,7 @@ import type {
   Toast,
 } from '../lib/types'
 import { Brand, LanguageToggle, ThemeToggle, ToastMessage } from './Chrome'
+import { LiveTableBar, PersonalBudgetCard, WhatIfSimulatorCard } from './EstimatorCards'
 import { ItemsPanel } from './ItemsPanel'
 import { ReceiptReviewModal, ReceiptViewerModal, ShareModal, WhatsAppSummaryModal } from './Modals'
 import { PeoplePanel } from './PeoplePanel'
@@ -73,6 +74,17 @@ export function Workspace({
   const [activeParticipantId, setActiveParticipantId] = useState<string | undefined>(undefined)
   const [memoryOptIn, setMemoryOptIn] = useState(false)
   const [memoryItems, setMemoryItems] = useState<ReceiptMemoryEntry[]>([])
+  const [savingTableSettings, setSavingTableSettings] = useState(false)
+  const [budgetCents, setBudgetCents] = useState<number | null>(() => {
+    try {
+      const saved = localStorage.getItem(`split-la-cuenta-budget:${billId}`)
+      if (!saved) return null
+      const parsed = Number(saved)
+      return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null
+    } catch {
+      return null
+    }
+  })
   const fileRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const reloadTimerRef = useRef<number | null>(null)
@@ -331,6 +343,90 @@ export function Workspace({
     }
   }
 
+  function saveBudget(nextCents: number | null) {
+    setBudgetCents(nextCents)
+    try {
+      const key = `split-la-cuenta-budget:${billId}`
+      if (nextCents && nextCents > 0) {
+        localStorage.setItem(key, String(nextCents))
+      } else {
+        localStorage.removeItem(key)
+      }
+    } catch {
+      // Ignore storage errors in private contexts
+    }
+  }
+
+  async function updateLiveTableSettings(patch: {
+    allow_guest_items?: boolean
+    auto_estimate_rates?: boolean
+    estimated_tax_rate?: number
+    estimated_tip_rate?: number
+  }) {
+    if (!data || savingTableSettings) return
+    setSavingTableSettings(true)
+    try {
+      const nextAuto = patch.auto_estimate_rates ?? data.bill.auto_estimate_rates
+      const nextTaxRate = patch.estimated_tax_rate ?? Number(data.bill.estimated_tax_rate || 0)
+      const nextTipRate = patch.estimated_tip_rate ?? Number(data.bill.estimated_tip_rate || 0)
+      const itemsSubtotal = data.items.reduce((sum, entry) => sum + entry.line_total_cents, 0)
+      const baseSubtotal = nextAuto ? itemsSubtotal : data.bill.subtotal_cents
+      const nextTax = nextAuto ? Math.round((baseSubtotal * nextTaxRate) / 100) : data.bill.tax_cents
+      const nextTip = nextAuto ? Math.round((baseSubtotal * nextTipRate) / 100) : data.bill.tip_cents
+      const nextTotal = Math.max(
+        0,
+        baseSubtotal + nextTax + data.bill.service_charge_cents + nextTip - data.bill.discount_cents,
+      )
+
+      const { error } = await requireSupabase()
+        .from('bills')
+        .update({
+          allow_guest_items: patch.allow_guest_items ?? data.bill.allow_guest_items,
+          auto_estimate_rates: nextAuto,
+          estimated_tax_rate: nextTaxRate,
+          estimated_tip_rate: nextTipRate,
+          ...(nextAuto
+            ? {
+                subtotal_cents: baseSubtotal,
+                tax_cents: nextTax,
+                tip_cents: nextTip,
+                total_cents: nextTotal,
+              }
+            : {}),
+        })
+        .eq('id', billId)
+      if (error) throw error
+      await load()
+    } catch (error) {
+      setToast({ tone: 'error', message: readableError(error, locale) })
+    } finally {
+      setSavingTableSettings(false)
+    }
+  }
+
+  async function addSimulatedItem(name: string, priceCents: number, claimantIds: string[]) {
+    try {
+      const { error } = await requireSupabase().rpc('add_table_item', {
+        p_bill_id: billId,
+        p_name: name,
+        p_quantity: 1,
+        p_line_total_cents: priceCents,
+        p_claimant_ids: claimantIds.length > 0 ? claimantIds : null,
+      })
+      if (error) throw error
+      await load()
+      setToast({
+        tone: 'success',
+        message:
+          locale === 'es'
+            ? `Agregamos "${name}" a la cuenta.`
+            : `Added "${name}" to the bill.`,
+      })
+    } catch (error) {
+      setToast({ tone: 'error', message: readableError(error, locale) })
+    }
+  }
+
   async function toggleSettled() {
     if (!data) return
     const nextStatus = data.bill.status === 'settled' ? 'open' : 'settled'
@@ -463,6 +559,7 @@ export function Workspace({
           tip_cents: Math.max(0, draft.tip_cents ?? 0),
           total_cents: Math.max(0, draft.total_cents ?? 0),
           receipt_path: draft.receipt_path ?? data?.bill.receipt_path ?? null,
+          auto_estimate_rates: false,
           status: 'open',
         })
         .eq('id', billId)
@@ -541,6 +638,11 @@ export function Workspace({
 
   const currentParticipant = data.participants.find((person) => person.user_id === user.id)
   const isHost = data.bill.host_id === user.id
+  const canAddItems = isHost || (data.bill.allow_guest_items && data.bill.status !== 'settled')
+  const myTotalCents =
+    (currentParticipant
+      ? data.summary.participants.find((p) => p.participant_id === currentParticipant.id)?.total_cents
+      : 0) ?? 0
   const billRegion = regionForCurrency(data.bill.currency, region)
 
   return (
@@ -650,8 +752,21 @@ export function Workspace({
             </section>
           )}
 
+          <LiveTableBar
+            data={data}
+            isHost={isHost}
+            locale={locale}
+            saving={savingTableSettings}
+            onUpdateSettings={updateLiveTableSettings}
+            onOpenShare={() => {
+              setSharing(true)
+              if (!inviteUrl) void issueInvite()
+            }}
+          />
+
           <ItemsPanel
             data={data}
+            currentUserId={user.id}
             currentParticipant={currentParticipant}
             activeParticipantId={activeParticipantId}
             setActiveParticipantId={setActiveParticipantId}
@@ -680,6 +795,23 @@ export function Workspace({
         </div>
 
         <aside className="side-column">
+          <WhatIfSimulatorCard
+            data={data}
+            currentParticipant={currentParticipant}
+            canAddItems={canAddItems}
+            locale={locale}
+            budgetCents={budgetCents}
+            onAddToBill={addSimulatedItem}
+          />
+          {currentParticipant && (
+            <PersonalBudgetCard
+              currency={data.bill.currency}
+              locale={locale}
+              currentTotalCents={myTotalCents}
+              budgetCents={budgetCents}
+              onSaveBudget={saveBudget}
+            />
+          )}
           <FairnessCard
             summary={data.summary}
             bill={data.bill}

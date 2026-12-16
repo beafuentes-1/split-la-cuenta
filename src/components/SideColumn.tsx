@@ -203,6 +203,7 @@ export function AdjustmentsCard({
           tip_cents: toCents(form.tip),
           total_cents: toCents(form.total),
           tip_allocation_method: form.method,
+          auto_estimate_rates: false,
           status: bill.status === 'draft' ? 'open' : bill.status,
         })
         .eq('id', bill.id)
