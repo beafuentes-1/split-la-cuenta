@@ -2838,3 +2838,21 @@ select:focus {
   background: var(--surface);
   box-shadow: none;
 }
+
+/* Bot protection: invisible honeypot & Turnstile container */
+.hp-field {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.turnstile-wrap {
+  min-height: 65px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

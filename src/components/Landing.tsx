@@ -25,10 +25,11 @@ import {
   type RegionCode,
   regionForCurrency,
 } from '../lib/regions'
-import { ensureAnonymousUser, isSupabaseConfigured, requireSupabase, supabase } from '../lib/supabase'
+import { ensureAnonymousUser, isSupabaseConfigured, isTurnstileConfigured, requireSupabase, supabase } from '../lib/supabase'
 import type { Group, GroupAnalyticsRow, Locale, RecentBill, Theme, Toast } from '../lib/types'
 import { Brand, InfoCard, LanguageToggle, ThemeToggle, ToastMessage } from './Chrome'
 import { DishIcon } from './Icons'
+import { TurnstileWidget } from './TurnstileWidget'
 
 export function Landing({
   locale,
@@ -73,6 +74,11 @@ export function Landing({
   const [backupEmail, setBackupEmail] = useState('')
   const [backupSaving, setBackupSaving] = useState(false)
   const [backupToast, setBackupToast] = useState<Toast>(null)
+  const [honeypot, setHoneypot] = useState('')
+  const [captchaToken, setCaptchaToken] = useState('')
+  const [captchaReset, setCaptchaReset] = useState(0)
+
+  const needsCaptcha = isTurnstileConfigured && !user
 
   useEffect(() => {
     const client = supabase
@@ -160,11 +166,22 @@ export function Landing({
   async function create(event: FormEvent) {
     event.preventDefault()
     if (!name.trim() || !isSupabaseConfigured) return
+    if (honeypot.trim()) return
+    if (needsCaptcha && !captchaToken) {
+      setToast({
+        tone: 'error',
+        message:
+          locale === 'es'
+            ? 'Completa la verificación de seguridad para continuar.'
+            : 'Please complete the security check to continue.',
+      })
+      return
+    }
     setSaving(true)
     setToast(null)
     try {
       const client = requireSupabase()
-      const activeUser = await ensureAnonymousUser(name.trim())
+      const activeUser = await ensureAnonymousUser(name.trim(), captchaToken || undefined)
       const { error: profileError } = await client
         .from('profiles')
         .update({ display_name: name.trim(), preferred_locale: locale })
@@ -213,6 +230,7 @@ export function Landing({
 
       onCreated(createdBill.id as string, activeUser)
     } catch (error) {
+      setCaptchaReset((count) => count + 1)
       setToast({ tone: 'error', message: readableError(error, locale) })
     } finally {
       setSaving(false)
@@ -534,8 +552,27 @@ export function Landing({
                 />
               </label>
             )}
+            <div className="hp-field" aria-hidden="true">
+              <label>
+                Website
+                <input
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </label>
+            </div>
+            {needsCaptcha && (
+              <TurnstileWidget
+                theme={theme}
+                locale={locale}
+                resetSignal={captchaReset}
+                onToken={setCaptchaToken}
+              />
+            )}
             {toast && <ToastMessage toast={toast} />}
-            <button className="primary-button" disabled={saving || !isSupabaseConfigured}>
+            <button className="primary-button" disabled={saving || !isSupabaseConfigured || (needsCaptcha && !captchaToken)}>
               {saving ? <LoaderCircle className="spin" size={18} /> : <WalletCards size={18} />}
               {t.start}
               <ChevronRight size={18} />

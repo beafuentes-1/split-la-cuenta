@@ -71,6 +71,11 @@ export function extractErrorMessage(error: unknown): string {
 
 export function readableError(error: unknown, locale: Locale): string {
   const message = extractErrorMessage(error)
+  if (/captcha|turnstile/i.test(message)) {
+    return locale === 'es'
+      ? 'No se pudo verificar la protección antibots. Inténtalo de nuevo.'
+      : 'Could not verify bot protection. Please try again.'
+  }
   if (/row-level security|permission denied|not allowed/i.test(message)) {
     return locale === 'es'
       ? 'No tienes permiso para realizar esta acción.'

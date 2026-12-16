@@ -105,6 +105,7 @@ export default function App() {
           locale={locale}
           setLocale={setLocale}
           theme={theme}
+          user={user}
           onToggleTheme={toggleTheme}
           onJoined={openBill}
           onBack={goHome}

@@ -68,3 +68,11 @@ In the Supabase Dashboard:
 ## Vercel Deployment
 
 Import the GitHub repository in Vercel and configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (or connect via the Vercel–Supabase integration). Under **Project Settings → Deployment Protection**, ensure Production is publicly accessible so invited guests are not prompted for a Vercel login.
+
+### Bot Protection (Cloudflare Turnstile)
+
+The app includes an invisible honeypot field plus built-in Cloudflare Turnstile support wired directly into `supabase.auth.signInAnonymously({ options: { captchaToken } })` (returning users with an existing session never see a challenge). To activate Turnstile in production:
+
+1. Create a free **Cloudflare Turnstile** widget for `split-la-cuenta.vercel.app` (Managed or Non-Interactive mode).
+2. Add the **Site Key** as `VITE_TURNSTILE_SITE_KEY` in **Vercel → Project Settings → Environment Variables** and redeploy.
+3. Enable **CAPTCHA Protection → Cloudflare Turnstile** and paste the **Secret Key** in **Supabase Dashboard → Authentication → Bot and Abuse Protection**.

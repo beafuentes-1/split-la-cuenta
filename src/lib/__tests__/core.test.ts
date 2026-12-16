@@ -69,6 +69,8 @@ describe('error formatting', () => {
     expect(extractErrorMessage({ message: 'permission denied for table bills' })).toBe('permission denied for table bills')
     expect(readableError({ message: 'row-level security violation' }, 'es')).toContain('permiso')
     expect(readableError({ message: '429 rate limit exceeded' }, 'en')).toContain('rate limit')
+    expect(readableError({ message: 'captcha verification process failed' }, 'es')).toContain('antibots')
+    expect(readableError({ message: 'turnstile token invalid' }, 'en')).toContain('bot protection')
   })
 })
 

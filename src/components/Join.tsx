@@ -3,15 +3,17 @@ import type { User } from '@supabase/supabase-js'
 import { ArrowLeft, LoaderCircle, ShieldCheck, Users } from 'lucide-react'
 import { extractErrorMessage, readableError } from '../lib/dishes'
 import { text } from '../lib/i18n'
-import { ensureAnonymousUser, isSupabaseConfigured, requireSupabase } from '../lib/supabase'
+import { ensureAnonymousUser, isSupabaseConfigured, isTurnstileConfigured, requireSupabase } from '../lib/supabase'
 import type { Locale, Theme } from '../lib/types'
 import { Brand, LanguageToggle, ThemeToggle, ToastMessage } from './Chrome'
+import { TurnstileWidget } from './TurnstileWidget'
 
 export function Join({
   token,
   locale,
   setLocale,
   theme,
+  user,
   onToggleTheme,
   onJoined,
   onBack,
@@ -20,23 +22,38 @@ export function Join({
   locale: Locale
   setLocale: (value: Locale) => void
   theme: Theme
+  user: User | null
   onToggleTheme: () => void
   onJoined: (id: string, activeUser: User) => void
   onBack: () => void
 }) {
   const t = text(locale)
   const [name, setName] = useState('')
+  const [honeypot, setHoneypot] = useState('')
+  const [captchaToken, setCaptchaToken] = useState('')
+  const [captchaReset, setCaptchaReset] = useState(0)
   const [joining, setJoining] = useState(false)
   const [error, setError] = useState('')
+
+  const needsCaptcha = isTurnstileConfigured && !user
 
   async function join(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return
+    if (honeypot.trim()) return
+    if (needsCaptcha && !captchaToken) {
+      setError(
+        locale === 'es'
+          ? 'Completa la verificación de seguridad para continuar.'
+          : 'Please complete the security check to continue.',
+      )
+      return
+    }
     setJoining(true)
     setError('')
     try {
       const client = requireSupabase()
-      const activeUser = await ensureAnonymousUser(name.trim())
+      const activeUser = await ensureAnonymousUser(name.trim(), captchaToken || undefined)
       const { data, error: joinError } = await client.rpc('join_bill_with_invitation', {
         p_token: token,
         p_display_name: name.trim(),
@@ -44,6 +61,7 @@ export function Join({
       if (joinError || !data) throw joinError ?? new Error(t.invalidInvite)
       onJoined(data as string, activeUser)
     } catch (cause) {
+      setCaptchaReset((count) => count + 1)
       const msg = extractErrorMessage(cause)
       if (/invalid|expired|revoked/i.test(msg)) {
         setError(t.invalidInvite)
@@ -85,8 +103,30 @@ export function Join({
               maxLength={60}
             />
           </label>
+          <div className="hp-field" aria-hidden="true">
+            <label>
+              Website
+              <input
+                tabIndex={-1}
+                autoComplete="off"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+              />
+            </label>
+          </div>
+          {needsCaptcha && (
+            <TurnstileWidget
+              theme={theme}
+              locale={locale}
+              resetSignal={captchaReset}
+              onToken={setCaptchaToken}
+            />
+          )}
           {error && <ToastMessage toast={{ tone: 'error', message: error }} />}
-          <button className="primary-button" disabled={joining || !isSupabaseConfigured}>
+          <button
+            className="primary-button"
+            disabled={joining || !isSupabaseConfigured || (needsCaptcha && !captchaToken)}
+          >
             {joining ? <LoaderCircle className="spin" size={18} /> : <Users size={18} />}
             {joining ? t.joining : t.join}
           </button>
